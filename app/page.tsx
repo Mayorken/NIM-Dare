@@ -14,6 +14,10 @@ type Dare = {
   accent: string;
   creatorAddress: string | null;
   status: string;
+  winnerAddress: string | null;
+  winnerName: string | null;
+  payoutTxHash: string | null;
+  paidAt: string | null;
   joined: boolean;
 };
 
@@ -68,7 +72,8 @@ export default function Home() {
   const [creating, setCreating] = useState(false);
   const [wallet, setWallet] = useState<WalletState>(initialWallet);
   const [payoutRecipient, setPayoutRecipient] = useState("");
-  const [payoutAmount, setPayoutAmount] = useState("1");
+  const [winnerName, setWinnerName] = useState("");
+  const [selectedPayoutDare, setSelectedPayoutDare] = useState<Dare | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [transactionHash, setTransactionHash] = useState("");
   const providerRef = useRef<NimiqProvider | null>(null);
@@ -123,6 +128,14 @@ export default function Home() {
 
   async function createDare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
+    if (wallet.status !== "connected") {
+      setShowCreate(false);
+      await connectWallet();
+      notify("Connect Nimiq Pay so this dare belongs to your wallet.");
+      return;
+    }
+
     const amount = Math.max(1, Number(reward) || 1);
     setCreating(true);
 
@@ -133,7 +146,7 @@ export default function Home() {
         body: JSON.stringify({
           title: title.trim(),
           reward: amount,
-          creatorAddress: wallet.address || undefined,
+          creatorAddress: wallet.address,
         }),
       });
       const payload = await response.json() as { dare?: Dare; error?: string };
@@ -195,16 +208,12 @@ export default function Home() {
     event.preventDefault();
     const provider = providerRef.current;
 
-    if (!provider || wallet.status !== "connected") {
+    if (!provider || wallet.status !== "connected" || !selectedPayoutDare) {
       notify("Connect Nimiq Pay before sending a payout.");
       return;
     }
 
-    const amount = Number(payoutAmount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      notify("Enter a valid NIM amount.");
-      return;
-    }
+    const amount = selectedPayoutDare.reward;
 
     setPaymentStatus("sending");
     setTransactionHash("");
@@ -213,18 +222,73 @@ export default function Home() {
       const result = await provider.sendBasicTransactionWithData({
         recipient: payoutRecipient.trim(),
         value: Math.round(amount * 100_000),
-        data: "NIM Dare payout",
+        data: `NIM Dare prize: ${selectedPayoutDare.title}`.slice(0, 64),
       });
 
       if (isErrorResponse(result)) throw result;
 
       setTransactionHash(result);
+
+      const response = await fetch(`/api/dares/${encodeURIComponent(selectedPayoutDare.id)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          creatorAddress: wallet.address,
+          winnerAddress: payoutRecipient.trim(),
+          winnerName: winnerName.trim(),
+          payoutTxHash: result,
+        }),
+      });
+      const payload = await response.json() as {
+        dare?: Partial<Dare>;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.dare) {
+        setPaymentStatus("sent");
+        notify("Payment sent, but the paid status could not be saved. Keep the transaction reference.");
+        return;
+      }
+
+      setDares((current) => current.map((dare) => dare.id === selectedPayoutDare.id
+        ? { ...dare, ...payload.dare }
+        : dare));
+      setSelectedPayoutDare((current) => current ? { ...current, ...payload.dare } : current);
       setPaymentStatus("sent");
-      notify(`${amount} NIM payout approved.`);
+      notify(`${amount} NIM sent. The dare is now marked paid.`);
     } catch (error) {
       setPaymentStatus("error");
       notify(messageFromError(error));
     }
+  }
+
+  function openCreateDare() {
+    if (wallet.status !== "connected") {
+      void connectWallet();
+      notify("Connect Nimiq Pay first so you can approve the winner’s prize.");
+      return;
+    }
+    setShowCreate(true);
+  }
+
+  function beginPayout(dare: Dare) {
+    if (wallet.status !== "connected" || wallet.address !== dare.creatorAddress) {
+      void connectWallet();
+      notify("Connect the creator wallet to approve this prize.");
+      return;
+    }
+
+    setSelectedPayoutDare(dare);
+    setPayoutRecipient("");
+    setWinnerName("");
+    setTransactionHash("");
+    setPaymentStatus("idle");
+    setShowWallet(true);
+  }
+
+  function closeWallet() {
+    setShowWallet(false);
+    if (paymentStatus !== "sending") setSelectedPayoutDare(null);
   }
 
   function openInNimiqPay() {
@@ -282,7 +346,7 @@ export default function Home() {
           Create a challenge, add a reward, and send it to anyone.
           Winners get paid. The chain keeps going.
         </p>
-        <button className="primary-cta" onClick={() => setShowCreate(true)}>
+        <button className="primary-cta" onClick={openCreateDare}>
           START A DARE <span>↗</span>
         </button>
         <div className="mini-proof">
@@ -331,9 +395,22 @@ export default function Home() {
                   <span>•</span>
                   <span>{timeRemaining(dare.deadlineAt)}</span>
                 </div>
-                <button className={isJoined ? "join-button joined" : "join-button"} onClick={() => joinDare(dare)}>
-                  {isJoined ? "YOU’RE IN ✓" : "TAKE THE DARE →"}
-                </button>
+                {view === "created" && dare.creatorAddress === wallet.address ? (
+                  dare.status === "paid" ? (
+                    <div className="paid-state">
+                      <strong>PRIZE PAID ✓</strong>
+                      <span>{dare.winnerName || formatAddress(dare.winnerAddress || "")}</span>
+                    </div>
+                  ) : (
+                    <button className="join-button creator-action" onClick={() => beginPayout(dare)}>
+                      APPROVE & PAY WINNER →
+                    </button>
+                  )
+                ) : (
+                  <button className={isJoined ? "join-button joined" : "join-button"} onClick={() => joinDare(dare)}>
+                    {isJoined ? "YOU’RE IN ✓" : "TAKE THE DARE →"}
+                  </button>
+                )}
               </article>
             );
           })}
@@ -346,7 +423,7 @@ export default function Home() {
 
       <nav className="mobile-nav" aria-label="App navigation">
         <button className={view === "discover" ? "active" : ""} onClick={() => setView("discover")}><span>⌂</span>Discover</button>
-        <button className="create-fab" onClick={() => setShowCreate(true)} aria-label="Create a dare">＋</button>
+        <button className="create-fab" onClick={openCreateDare} aria-label="Create a dare">＋</button>
         <button className={view === "created" ? "active" : ""} onClick={() => setView("created")}><span>◇</span>My dares</button>
       </nav>
 
@@ -384,9 +461,9 @@ export default function Home() {
       )}
 
       {showWallet && (
-        <div className="modal-backdrop" role="presentation" onMouseDown={() => setShowWallet(false)}>
+        <div className="modal-backdrop" role="presentation" onMouseDown={closeWallet}>
           <section className="wallet-sheet" role="dialog" aria-modal="true" aria-labelledby="wallet-title" onMouseDown={(e) => e.stopPropagation()}>
-            <button className="close-button" onClick={() => setShowWallet(false)} aria-label="Close">×</button>
+            <button className="close-button" onClick={closeWallet} aria-label="Close">×</button>
             <div className="wallet-mark">N</div>
             {wallet.status === "connected" ? (
               <>
@@ -410,14 +487,28 @@ export default function Home() {
                     <strong>{wallet.blockNumber?.toLocaleString() || "—"}</strong>
                   </div>
                 </div>
+                {selectedPayoutDare && (
                 <form className="payout-form" onSubmit={sendPayout}>
                   <div className="payout-heading">
                     <div>
-                      <span className="kicker">REAL NIM PAYMENT</span>
-                      <h3>Send a winner payout</h3>
+                      <span className="kicker">CREATOR-APPROVED PRIZE</span>
+                      <h3>Pay the winner</h3>
                     </div>
                     <span className="live-badge">LIVE</span>
                   </div>
+                  <div className="payout-summary">
+                    <span>{selectedPayoutDare.title}</span>
+                    <strong>{selectedPayoutDare.reward} NIM</strong>
+                  </div>
+                  <label>
+                    Winner’s name <span className="optional-label">Optional</span>
+                    <input
+                      value={winnerName}
+                      onChange={(event) => setWinnerName(event.target.value)}
+                      placeholder="Alex"
+                      maxLength={40}
+                    />
+                  </label>
                   <label>
                     Winner’s Nimiq address
                     <input
@@ -427,24 +518,10 @@ export default function Home() {
                       required
                     />
                   </label>
-                  <label>
-                    Amount
-                    <div className="reward-input">
-                      <input
-                        type="number"
-                        min="0.00001"
-                        step="0.00001"
-                        value={payoutAmount}
-                        onChange={(event) => setPayoutAmount(event.target.value)}
-                        required
-                      />
-                      <strong>NIM</strong>
-                    </div>
-                  </label>
                   <button className="primary-cta form-submit" type="submit" disabled={paymentStatus === "sending"}>
                     {paymentStatus === "sending" ? "WAITING FOR APPROVAL…" : "REVIEW PAYOUT IN NIMIQ PAY"} <span>↗</span>
                   </button>
-                  <p className="approval-note">Nimiq Pay shows a native confirmation before anything is sent.</p>
+                  <p className="approval-note">You choose the winner. Nimiq Pay shows the exact address and {selectedPayoutDare.reward} NIM amount before sending.</p>
                   {paymentStatus === "sent" && transactionHash && (
                     <div className="tx-success">
                       <strong>Payment sent</strong>
@@ -452,6 +529,7 @@ export default function Home() {
                     </div>
                   )}
                 </form>
+                )}
               </>
             ) : (
               <>

@@ -59,6 +59,10 @@ function serializeDare(row: {
   accent: string;
   creatorAddress: string | null;
   status: string;
+  winnerAddress: string | null;
+  winnerName: string | null;
+  payoutTxHash: string | null;
+  paidAt: Date | null;
   deadlineAt: Date;
   createdAt: Date;
   players: number;
@@ -74,6 +78,10 @@ function serializeDare(row: {
     accent: row.accent,
     creatorAddress: row.creatorAddress,
     status: row.status,
+    winnerAddress: row.winnerAddress,
+    winnerName: row.winnerName,
+    payoutTxHash: row.payoutTxHash,
+    paidAt: row.paidAt?.toISOString() ?? null,
     joined,
   };
 }
@@ -93,6 +101,10 @@ export async function GET(request: Request) {
         accent: challenges.accent,
         creatorAddress: challenges.creatorAddress,
         status: challenges.status,
+        winnerAddress: challenges.winnerAddress,
+        winnerName: challenges.winnerName,
+        payoutTxHash: challenges.payoutTxHash,
+        paidAt: challenges.paidAt,
         deadlineAt: challenges.deadlineAt,
         createdAt: challenges.createdAt,
         players: count(participants.id),

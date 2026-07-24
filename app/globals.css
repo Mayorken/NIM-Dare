@@ -267,6 +267,18 @@ h1 {
   padding: 13px;
 }
 .join-button:hover, .join-button.joined { background: var(--ink); color: var(--paper); }
+.creator-action { background: var(--orange); }
+.paid-state {
+  align-items: center;
+  background: var(--ink);
+  color: var(--paper);
+  display: flex;
+  justify-content: space-between;
+  margin-top: auto;
+  padding: 13px;
+}
+.paid-state strong { font-size: 12px; }
+.paid-state span { font-size: 11px; opacity: .8; }
 
 .chain-strip {
   background: var(--ink);
@@ -356,6 +368,18 @@ h1 {
 .payout-heading { align-items: start; display: flex; justify-content: space-between; margin-bottom: 18px; }
 .payout-heading .kicker { color: var(--orange); display: block; font-size: 9px; margin: 0 0 4px; }
 .payout-heading h3 { font-size: 25px; letter-spacing: -.03em; margin: 0; }
+.payout-summary {
+  align-items: center;
+  background: var(--yellow);
+  border: var(--line);
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 18px;
+  padding: 12px;
+}
+.payout-summary span { font-size: 12px; font-weight: 800; max-width: 70%; }
+.payout-summary strong { font-size: 16px; }
+.optional-label { font-size: 8px; opacity: .55; }
 .live-badge { background: #80cf72; border: 1.5px solid var(--ink); font-size: 9px; font-weight: 950; letter-spacing: 1px; padding: 6px 8px; }
 .payout-form label { display: block; font-size: 11px; font-weight: 950; letter-spacing: .8px; margin-bottom: 15px; text-transform: uppercase; }
 .payout-form > label > input {

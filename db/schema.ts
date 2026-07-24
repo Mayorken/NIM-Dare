@@ -8,6 +8,10 @@ export const challenges = sqliteTable("challenges", {
   accent: text("accent").notNull().default("yellow"),
   creatorAddress: text("creator_address"),
   status: text("status").notNull().default("open"),
+  winnerAddress: text("winner_address"),
+  winnerName: text("winner_name"),
+  payoutTxHash: text("payout_tx_hash"),
+  paidAt: integer("paid_at", { mode: "timestamp_ms" }),
   deadlineAt: integer("deadline_at", { mode: "timestamp_ms" }).notNull(),
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
 });
