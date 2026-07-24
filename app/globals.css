@@ -227,6 +227,18 @@ h1 {
   max-width: 1250px;
 }
 
+.feed-state {
+  background: var(--cream);
+  border: var(--line);
+  font-size: 14px;
+  font-weight: 800;
+  margin: 0 auto 24px;
+  max-width: 1250px;
+  padding: 18px;
+  text-align: center;
+}
+.feed-state.error { background: #ffd6cc; }
+
 .dare-card {
   background: var(--yellow);
   border: var(--line);
@@ -320,6 +332,7 @@ h1 {
 .quick-amounts button { background: var(--paper); border: 1.5px solid var(--ink); cursor: pointer; font-size: 12px; font-weight: 900; padding: 7px 12px; }
 .quick-amounts button:hover { background: var(--yellow); }
 .form-submit { width: 100%; }
+.form-submit:disabled { cursor: wait; opacity: .65; }
 .approval-note { font-size: 11px; margin: 14px 0 0; text-align: center; }
 
 .wallet-sheet { text-align: center; }

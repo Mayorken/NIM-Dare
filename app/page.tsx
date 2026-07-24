@@ -4,12 +4,17 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { init, type ErrorResponse, type NimiqProvider } from "@nimiq/mini-app-sdk";
 
 type Dare = {
+  id: string;
   emoji: string;
   title: string;
   reward: number;
   players: number;
-  time: string;
+  deadlineAt: string;
+  createdAt: string;
   accent: string;
+  creatorAddress: string | null;
+  status: string;
+  joined: boolean;
 };
 
 type WalletState = {
@@ -42,42 +47,25 @@ function messageFromError(error: unknown) {
   return "The wallet request could not be completed.";
 }
 
-const seedDares: Dare[] = [
-  {
-    emoji: "⚡",
-    title: "Make me laugh in one sentence",
-    reward: 5,
-    players: 18,
-    time: "42 min left",
-    accent: "yellow",
-  },
-  {
-    emoji: "🎵",
-    title: "Name this song from three clues",
-    reward: 3,
-    players: 9,
-    time: "2 hr left",
-    accent: "lilac",
-  },
-  {
-    emoji: "🏃",
-    title: "20 push-ups in 30 seconds",
-    reward: 10,
-    players: 24,
-    time: "Today",
-    accent: "mint",
-  },
-];
+function timeRemaining(deadlineAt: string) {
+  const milliseconds = new Date(deadlineAt).getTime() - Date.now();
+  if (milliseconds <= 0) return "Ended";
+  const hours = Math.ceil(milliseconds / 3_600_000);
+  if (hours < 24) return `${hours} hr left`;
+  const days = Math.ceil(hours / 24);
+  return `${days} day${days === 1 ? "" : "s"} left`;
+}
 
 export default function Home() {
   const [view, setView] = useState<"discover" | "created">("discover");
   const [showCreate, setShowCreate] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [toast, setToast] = useState("");
-  const [joined, setJoined] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [reward, setReward] = useState("5");
-  const [created, setCreated] = useState<Dare[]>([]);
+  const [dares, setDares] = useState<Dare[]>([]);
+  const [daresStatus, setDaresStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [creating, setCreating] = useState(false);
   const [wallet, setWallet] = useState<WalletState>(initialWallet);
   const [payoutRecipient, setPayoutRecipient] = useState("");
   const [payoutAmount, setPayoutAmount] = useState("1");
@@ -85,8 +73,13 @@ export default function Home() {
   const [transactionHash, setTransactionHash] = useState("");
   const providerRef = useRef<NimiqProvider | null>(null);
 
-  const dares = useMemo(() => [...created, ...seedDares], [created]);
   const isInsideNimiqPay = typeof window !== "undefined" && Boolean(window.nimiq);
+  const visibleDares = useMemo(
+    () => view === "created" && wallet.address
+      ? dares.filter((dare) => dare.creatorAddress === wallet.address)
+      : dares,
+    [dares, view, wallet.address],
+  );
 
   useEffect(() => {
     if (!window.nimiq) {
@@ -102,30 +95,63 @@ export default function Home() {
     }));
   }, []);
 
+  useEffect(() => {
+    let active = true;
+
+    fetch("/api/dares")
+      .then(async (response) => {
+        const payload = await response.json() as { dares?: Dare[]; error?: string };
+        if (!response.ok) throw new Error(payload.error || "Unable to load dares.");
+        if (active) {
+          setDares(payload.dares ?? []);
+          setDaresStatus("ready");
+        }
+      })
+      .catch(() => {
+        if (active) setDaresStatus("error");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function notify(message: string) {
     setToast(message);
     window.setTimeout(() => setToast(""), 2600);
   }
 
-  function createDare(event: FormEvent<HTMLFormElement>) {
+  async function createDare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const amount = Math.max(1, Number(reward) || 1);
-    setCreated([
-      {
-        emoji: "🔥",
-        title: title.trim(),
-        reward: amount,
-        players: 0,
-        time: "24 hr left",
-        accent: "orange",
-      },
-      ...created,
-    ]);
-    setTitle("");
-    setReward("5");
-    setShowCreate(false);
-    setView("created");
-    notify("Dare created — connect Nimiq Pay when you’re ready to pay the winner.");
+    setCreating(true);
+
+    try {
+      const response = await fetch("/api/dares", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: title.trim(),
+          reward: amount,
+          creatorAddress: wallet.address || undefined,
+        }),
+      });
+      const payload = await response.json() as { dare?: Dare; error?: string };
+      if (!response.ok || !payload.dare) {
+        throw new Error(payload.error || "Unable to create dare.");
+      }
+
+      setDares((current) => [payload.dare as Dare, ...current]);
+      setTitle("");
+      setReward("5");
+      setShowCreate(false);
+      setView("created");
+      notify("Dare saved — it will still be here when you return.");
+    } catch (error) {
+      notify(messageFromError(error));
+    } finally {
+      setCreating(false);
+    }
   }
 
   async function connectWallet() {
@@ -206,12 +232,25 @@ export default function Home() {
     window.location.href = `nimiqpay://miniapp?url=${miniAppUrl}`;
   }
 
-  function joinDare(dare: Dare) {
-    if (!joined.includes(dare.title)) {
-      setJoined([...joined, dare.title]);
-      notify(`You joined “${dare.title}”`);
-    } else {
+  async function joinDare(dare: Dare) {
+    if (dare.joined) {
       notify("You’re already in this dare.");
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/dares/${encodeURIComponent(dare.id)}/join`, {
+        method: "POST",
+      });
+      const payload = await response.json() as { joined?: boolean; players?: number; error?: string };
+      if (!response.ok) throw new Error(payload.error || "Unable to join dare.");
+
+      setDares((current) => current.map((item) => item.id === dare.id
+        ? { ...item, joined: true, players: payload.players ?? item.players + 1 }
+        : item));
+      notify(`You joined “${dare.title}”`);
+    } catch (error) {
+      notify(messageFromError(error));
     }
   }
 
@@ -269,20 +308,28 @@ export default function Home() {
           <button className="filter-button" aria-label="Filter challenges">All dares <span>⌄</span></button>
         </div>
 
+        {daresStatus === "loading" && <div className="feed-state">Loading live dares…</div>}
+        {daresStatus === "error" && <div className="feed-state error">Dares could not be loaded. Try refreshing.</div>}
+        {daresStatus === "ready" && visibleDares.length === 0 && (
+          <div className="feed-state">
+            {view === "created" ? "Connect Nimiq Pay, then create your first dare." : "No dares yet. Start the chain."}
+          </div>
+        )}
+
         <div className="dare-grid">
-          {dares.map((dare) => {
-            const isJoined = joined.includes(dare.title);
+          {visibleDares.map((dare) => {
+            const isJoined = dare.joined;
             return (
-              <article className={`dare-card ${dare.accent}`} key={dare.title}>
+              <article className={`dare-card ${dare.accent}`} key={dare.id}>
                 <div className="card-top">
                   <span className="emoji-badge">{dare.emoji}</span>
                   <span className="reward-pill">{dare.reward} NIM</span>
                 </div>
                 <h3>{dare.title}</h3>
                 <div className="card-meta">
-                  <span>{dare.players + (isJoined ? 1 : 0)} playing</span>
+                  <span>{dare.players} playing</span>
                   <span>•</span>
-                  <span>{dare.time}</span>
+                  <span>{timeRemaining(dare.deadlineAt)}</span>
                 </div>
                 <button className={isJoined ? "join-button joined" : "join-button"} onClick={() => joinDare(dare)}>
                   {isJoined ? "YOU’RE IN ✓" : "TAKE THE DARE →"}
@@ -327,7 +374,9 @@ export default function Home() {
                   <button type="button" key={amount} onClick={() => setReward(String(amount))}>{amount}</button>
                 ))}
               </div>
-              <button className="primary-cta form-submit" type="submit">CREATE DARE <span>↗</span></button>
+              <button className="primary-cta form-submit" type="submit" disabled={creating}>
+                {creating ? "SAVING DARE…" : "CREATE DARE"} <span>↗</span>
+              </button>
               <p className="approval-note">The reward is a pledge until you approve a payout to the winner in Nimiq Pay.</p>
             </form>
           </section>
