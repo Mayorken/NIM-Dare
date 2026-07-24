@@ -43,6 +43,7 @@ export function ensureDatabase() {
           id TEXT PRIMARY KEY NOT NULL,
           challenge_id TEXT NOT NULL,
           participant_id TEXT NOT NULL,
+          referrer_code TEXT,
           joined_at INTEGER NOT NULL,
           FOREIGN KEY (challenge_id) REFERENCES challenges(id) ON DELETE CASCADE
         )
@@ -66,6 +67,11 @@ export function ensureDatabase() {
       .map(([, sql]) => env.DB.prepare(sql));
 
     if (missing.length) await env.DB.batch(missing);
+
+    const participantInfo = await env.DB.prepare("PRAGMA table_info(participants)").all<{ name: string }>();
+    if (!participantInfo.results.some((column) => column.name === "referrer_code")) {
+      await env.DB.prepare("ALTER TABLE participants ADD COLUMN referrer_code TEXT").run();
+    }
   })();
 
   return initialization;

@@ -24,6 +24,7 @@ export const participants = sqliteTable(
       .notNull()
       .references(() => challenges.id, { onDelete: "cascade" }),
     participantId: text("participant_id").notNull(),
+    referrerCode: text("referrer_code"),
     joinedAt: integer("joined_at", { mode: "timestamp_ms" }).notNull(),
   },
   (table) => [

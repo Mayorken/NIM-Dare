@@ -9,6 +9,7 @@ type Dare = {
   title: string;
   reward: number;
   players: number;
+  referrals: number;
   deadlineAt: string;
   createdAt: string;
   accent: string;
@@ -76,6 +77,7 @@ export default function Home() {
   const [selectedPayoutDare, setSelectedPayoutDare] = useState<Dare | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [transactionHash, setTransactionHash] = useState("");
+  const [focusedDareId, setFocusedDareId] = useState("");
   const providerRef = useRef<NimiqProvider | null>(null);
 
   const isInsideNimiqPay = typeof window !== "undefined" && Boolean(window.nimiq);
@@ -101,6 +103,8 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    const linkedDare = new URLSearchParams(window.location.search).get("dare") || "";
+    setFocusedDareId(linkedDare);
     let active = true;
 
     fetch("/api/dares")
@@ -110,6 +114,12 @@ export default function Home() {
         if (active) {
           setDares(payload.dares ?? []);
           setDaresStatus("ready");
+          if (linkedDare) {
+            window.setTimeout(() => document.getElementById(`dare-${linkedDare}`)?.scrollIntoView({
+              behavior: "smooth",
+              block: "center",
+            }), 150);
+          }
         }
       })
       .catch(() => {
@@ -305,6 +315,10 @@ export default function Home() {
     try {
       const response = await fetch(`/api/dares/${encodeURIComponent(dare.id)}/join`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          referrerCode: new URLSearchParams(window.location.search).get("ref"),
+        }),
       });
       const payload = await response.json() as { joined?: boolean; players?: number; error?: string };
       if (!response.ok) throw new Error(payload.error || "Unable to join dare.");
@@ -316,6 +330,47 @@ export default function Home() {
     } catch (error) {
       notify(messageFromError(error));
     }
+  }
+
+  function referralCode() {
+    const key = "nim_dare_referral_code";
+    const existing = window.localStorage.getItem(key);
+    if (existing) return existing;
+    const created = crypto.randomUUID();
+    window.localStorage.setItem(key, created);
+    return created;
+  }
+
+  function shareUrl(dare: Dare) {
+    const url = new URL(window.location.origin);
+    url.searchParams.set("dare", dare.id);
+    url.searchParams.set("ref", referralCode());
+    return url.toString();
+  }
+
+  async function shareDare(dare: Dare) {
+    const url = shareUrl(dare);
+    const text = `I dare you: ${dare.title} — win ${dare.reward} NIM!`;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: "NIM Dare", text, url });
+      } else {
+        await navigator.clipboard.writeText(url);
+        notify("Dare link copied. Send it to a friend!");
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      notify("Sharing was cancelled. Try copying the link.");
+    }
+  }
+
+  function shareTo(dare: Dare, network: "x" | "whatsapp") {
+    const url = shareUrl(dare);
+    const text = `I dare you: ${dare.title} — win ${dare.reward} NIM!`;
+    const target = network === "x"
+      ? `https://x.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`
+      : `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`;
+    window.open(target, "_blank", "noopener,noreferrer");
   }
 
   return (
@@ -384,7 +439,11 @@ export default function Home() {
           {visibleDares.map((dare) => {
             const isJoined = dare.joined;
             return (
-              <article className={`dare-card ${dare.accent}`} key={dare.id}>
+              <article
+                className={`dare-card ${dare.accent} ${focusedDareId === dare.id ? "shared-focus" : ""}`}
+                id={`dare-${dare.id}`}
+                key={dare.id}
+              >
                 <div className="card-top">
                   <span className="emoji-badge">{dare.emoji}</span>
                   <span className="reward-pill">{dare.reward} NIM</span>
@@ -394,6 +453,14 @@ export default function Home() {
                   <span>{dare.players} playing</span>
                   <span>•</span>
                   <span>{timeRemaining(dare.deadlineAt)}</span>
+                </div>
+                <div className="viral-row">
+                  <span>{dare.referrals || 0} joined via shares</span>
+                  <div className="share-actions">
+                    <button onClick={() => shareTo(dare, "x")} aria-label={`Share ${dare.title} on X`}>𝕏</button>
+                    <button onClick={() => shareTo(dare, "whatsapp")} aria-label={`Share ${dare.title} on WhatsApp`}>WA</button>
+                    <button onClick={() => void shareDare(dare)} aria-label={`Share ${dare.title}`}>SHARE ↗</button>
+                  </div>
                 </div>
                 {view === "created" && dare.creatorAddress === wallet.address ? (
                   dare.status === "paid" ? (

@@ -1,4 +1,4 @@
-import { count, desc, eq } from "drizzle-orm";
+import { count, desc, eq, sql } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../../../db";
 import { challenges, participants } from "../../../db/schema";
 
@@ -66,6 +66,7 @@ function serializeDare(row: {
   deadlineAt: Date;
   createdAt: Date;
   players: number;
+  referrals: number;
 }, joined: boolean) {
   return {
     id: row.id,
@@ -73,6 +74,7 @@ function serializeDare(row: {
     title: row.title,
     reward: row.rewardLuna / 100_000,
     players: row.players,
+    referrals: row.referrals,
     deadlineAt: row.deadlineAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     accent: row.accent,
@@ -108,6 +110,7 @@ export async function GET(request: Request) {
         deadlineAt: challenges.deadlineAt,
         createdAt: challenges.createdAt,
         players: count(participants.id),
+        referrals: sql<number>`count(${participants.referrerCode})`,
       })
       .from(challenges)
       .leftJoin(participants, eq(participants.challengeId, challenges.id))
@@ -175,7 +178,7 @@ export async function POST(request: Request) {
       .returning();
 
     return Response.json({
-      dare: serializeDare({ ...row, players: 0 }, false),
+      dare: serializeDare({ ...row, players: 0, referrals: 0 }, false),
     }, { status: 201 });
   } catch (error) {
     return Response.json(

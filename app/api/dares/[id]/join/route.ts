@@ -15,6 +15,8 @@ export async function POST(
   try {
     await ensureDatabase();
     const { id: challengeId } = await params;
+    const payload = await request.json().catch(() => ({})) as { referrerCode?: string };
+    const referrerCode = payload.referrerCode?.trim().slice(0, 64) || null;
     const db = getDb();
     const [challenge] = await db
       .select({ id: challenges.id, status: challenges.status })
@@ -36,6 +38,7 @@ export async function POST(
         id: crypto.randomUUID(),
         challengeId,
         participantId: participant.id,
+        referrerCode,
         joinedAt: new Date(),
       })
       .onConflictDoNothing();
