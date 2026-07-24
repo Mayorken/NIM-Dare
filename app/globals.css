@@ -75,6 +75,10 @@ button { color: inherit; }
   padding: 11px 16px;
 }
 
+.wallet-button.connected {
+  background: var(--yellow);
+}
+
 .status-dot {
   background: #80cf72;
   border: 1px solid var(--ink);
@@ -322,6 +326,41 @@ h1 {
 .wallet-sheet p { line-height: 1.5; margin: 18px auto 26px; max-width: 380px; }
 .wallet-mark { background: var(--yellow); border: 3px solid var(--ink); border-radius: 50%; display: grid; font-size: 38px; font-weight: 1000; height: 76px; margin: 0 auto 20px; place-items: center; width: 76px; }
 .wallet-sheet h2 { font-size: 40px; }
+.wallet-kicker { color: var(--orange); margin: 0 0 8px !important; }
+.wallet-details {
+  border: var(--line);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 24px 0;
+  text-align: left;
+}
+.wallet-details div { min-width: 0; padding: 13px; }
+.wallet-details div:nth-child(odd) { border-right: var(--line); }
+.wallet-details div:nth-child(-n + 2) { border-bottom: var(--line); }
+.wallet-details span { display: block; font-size: 10px; font-weight: 900; letter-spacing: 1px; margin-bottom: 5px; text-transform: uppercase; }
+.wallet-details strong { display: block; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.payout-form { border-top: var(--line); margin-top: 30px; padding-top: 24px; text-align: left; }
+.payout-heading { align-items: start; display: flex; justify-content: space-between; margin-bottom: 18px; }
+.payout-heading .kicker { color: var(--orange); display: block; font-size: 9px; margin: 0 0 4px; }
+.payout-heading h3 { font-size: 25px; letter-spacing: -.03em; margin: 0; }
+.live-badge { background: #80cf72; border: 1.5px solid var(--ink); font-size: 9px; font-weight: 950; letter-spacing: 1px; padding: 6px 8px; }
+.payout-form label { display: block; font-size: 11px; font-weight: 950; letter-spacing: .8px; margin-bottom: 15px; text-transform: uppercase; }
+.payout-form > label > input {
+  background: var(--cream);
+  border: var(--line);
+  display: block;
+  font-size: 14px;
+  margin-top: 7px;
+  outline: 0;
+  padding: 13px;
+  width: 100%;
+}
+.payout-form .reward-input { margin-top: 7px; }
+.payout-form .primary-cta:disabled { cursor: wait; opacity: .65; }
+.browser-note { font-size: 11px; margin-bottom: 0 !important; }
+.tx-success { align-items: center; background: var(--mint); border: var(--line); display: flex; justify-content: space-between; margin-top: 16px; padding: 12px; }
+.tx-success strong { font-size: 12px; text-transform: uppercase; }
+.tx-success span { font-family: monospace; font-size: 12px; }
 
 .toast {
   background: var(--ink);
@@ -387,6 +426,7 @@ h1 {
   .mobile-nav .create-fab { background: var(--orange); border: var(--line); border-radius: 50%; box-shadow: 3px 3px 0 var(--ink); display: grid; font-size: 30px; height: 52px; margin-top: -30px; place-items: center; width: 52px; }
   .modal-card, .wallet-sheet { padding: 30px 20px; }
   .modal-card h2 { font-size: 40px; }
+  .wallet-sheet h2 { font-size: 35px; }
   .toast { bottom: 90px; max-width: calc(100% - 32px); text-align: center; width: max-content; }
 }
 

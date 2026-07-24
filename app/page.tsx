@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { init, type ErrorResponse, type NimiqProvider } from "@nimiq/mini-app-sdk";
 
 type Dare = {
   emoji: string;
@@ -10,6 +11,36 @@ type Dare = {
   time: string;
   accent: string;
 };
+
+type WalletState = {
+  address: string;
+  blockNumber: number | null;
+  consensus: boolean;
+  network: string;
+  status: "idle" | "connecting" | "connected" | "unavailable" | "error";
+};
+
+const initialWallet: WalletState = {
+  address: "",
+  blockNumber: null,
+  consensus: false,
+  network: "",
+  status: "idle",
+};
+
+function isErrorResponse(value: unknown): value is ErrorResponse {
+  return Boolean(value && typeof value === "object" && "error" in value);
+}
+
+function formatAddress(address: string) {
+  return address.length > 16 ? `${address.slice(0, 7)}…${address.slice(-5)}` : address;
+}
+
+function messageFromError(error: unknown) {
+  if (isErrorResponse(error)) return error.error.message;
+  if (error instanceof Error) return error.message;
+  return "The wallet request could not be completed.";
+}
 
 const seedDares: Dare[] = [
   {
@@ -47,8 +78,29 @@ export default function Home() {
   const [title, setTitle] = useState("");
   const [reward, setReward] = useState("5");
   const [created, setCreated] = useState<Dare[]>([]);
+  const [wallet, setWallet] = useState<WalletState>(initialWallet);
+  const [payoutRecipient, setPayoutRecipient] = useState("");
+  const [payoutAmount, setPayoutAmount] = useState("1");
+  const [paymentStatus, setPaymentStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [transactionHash, setTransactionHash] = useState("");
+  const providerRef = useRef<NimiqProvider | null>(null);
 
   const dares = useMemo(() => [...created, ...seedDares], [created]);
+  const isInsideNimiqPay = typeof window !== "undefined" && Boolean(window.nimiq);
+
+  useEffect(() => {
+    if (!window.nimiq) {
+      setWallet((current) => ({ ...current, status: "unavailable" }));
+      return;
+    }
+
+    providerRef.current = window.nimiq;
+    setWallet((current) => ({
+      ...current,
+      network: window.nimiq?.getNetwork() || "Nimiq",
+      status: "idle",
+    }));
+  }, []);
 
   function notify(message: string) {
     setToast(message);
@@ -73,7 +125,85 @@ export default function Home() {
     setReward("5");
     setShowCreate(false);
     setView("created");
-    notify("Dare created — your share link is ready.");
+    notify("Dare created — connect Nimiq Pay when you’re ready to pay the winner.");
+  }
+
+  async function connectWallet() {
+    if (!window.nimiq) {
+      setWallet((current) => ({ ...current, status: "unavailable" }));
+      setShowWallet(true);
+      return;
+    }
+
+    setWallet((current) => ({ ...current, status: "connecting" }));
+    setShowWallet(true);
+
+    try {
+      const provider = await init({ timeout: 5000 });
+      providerRef.current = provider;
+      const accountsResult = await provider.listAccounts();
+
+      if (isErrorResponse(accountsResult)) throw accountsResult;
+      if (!accountsResult.length) throw new Error("No Nimiq account was shared.");
+
+      const [consensus, blockNumber] = await Promise.all([
+        provider.isConsensusEstablished(),
+        provider.getBlockNumber(),
+      ]);
+
+      setWallet({
+        address: accountsResult[0],
+        blockNumber,
+        consensus,
+        network: provider.getNetwork() || "Nimiq",
+        status: "connected",
+      });
+      notify("Nimiq Pay connected.");
+    } catch (error) {
+      setWallet((current) => ({ ...current, status: "error" }));
+      notify(messageFromError(error));
+    }
+  }
+
+  async function sendPayout(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const provider = providerRef.current;
+
+    if (!provider || wallet.status !== "connected") {
+      notify("Connect Nimiq Pay before sending a payout.");
+      return;
+    }
+
+    const amount = Number(payoutAmount);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      notify("Enter a valid NIM amount.");
+      return;
+    }
+
+    setPaymentStatus("sending");
+    setTransactionHash("");
+
+    try {
+      const result = await provider.sendBasicTransactionWithData({
+        recipient: payoutRecipient.trim(),
+        value: Math.round(amount * 100_000),
+        data: "NIM Dare payout",
+      });
+
+      if (isErrorResponse(result)) throw result;
+
+      setTransactionHash(result);
+      setPaymentStatus("sent");
+      notify(`${amount} NIM payout approved.`);
+    } catch (error) {
+      setPaymentStatus("error");
+      notify(messageFromError(error));
+    }
+  }
+
+  function openInNimiqPay() {
+    const miniAppUrl = encodeURIComponent(window.location.href);
+    window.location.href = `nimiqpay://miniapp?url=${miniAppUrl}`;
   }
 
   function joinDare(dare: Dare) {
@@ -92,9 +222,13 @@ export default function Home() {
           <span className="brand-bolt">↯</span>
           <span>NIM DARE</span>
         </button>
-        <button className="wallet-button" onClick={() => setShowWallet(true)}>
+        <button className={`wallet-button ${wallet.status === "connected" ? "connected" : ""}`} onClick={connectWallet}>
           <span className="status-dot" />
-          Connect wallet
+          {wallet.status === "connecting"
+            ? "Connecting…"
+            : wallet.status === "connected"
+              ? formatAddress(wallet.address)
+              : "Connect wallet"}
         </button>
       </header>
 
@@ -193,8 +327,8 @@ export default function Home() {
                   <button type="button" key={amount} onClick={() => setReward(String(amount))}>{amount}</button>
                 ))}
               </div>
-              <button className="primary-cta form-submit" type="submit">CREATE & FUND DARE <span>↗</span></button>
-              <p className="approval-note">Nimiq Pay will ask you to approve the reward.</p>
+              <button className="primary-cta form-submit" type="submit">CREATE DARE <span>↗</span></button>
+              <p className="approval-note">The reward is a pledge until you approve a payout to the winner in Nimiq Pay.</p>
             </form>
           </section>
         </div>
@@ -205,9 +339,94 @@ export default function Home() {
           <section className="wallet-sheet" role="dialog" aria-modal="true" aria-labelledby="wallet-title" onMouseDown={(e) => e.stopPropagation()}>
             <button className="close-button" onClick={() => setShowWallet(false)} aria-label="Close">×</button>
             <div className="wallet-mark">N</div>
-            <h2 id="wallet-title">Open in Nimiq Pay</h2>
-            <p>Wallet actions become available when this Mini App runs inside Nimiq Pay. You can explore the demo here.</p>
-            <button className="primary-cta" onClick={() => { setShowWallet(false); notify("Demo mode is active."); }}>CONTINUE IN DEMO</button>
+            {wallet.status === "connected" ? (
+              <>
+                <p className="kicker wallet-kicker">NIMIQ PAY CONNECTED</p>
+                <h2 id="wallet-title">Your wallet is ready</h2>
+                <div className="wallet-details">
+                  <div>
+                    <span>Address</span>
+                    <strong>{wallet.address}</strong>
+                  </div>
+                  <div>
+                    <span>Network</span>
+                    <strong>{wallet.network || "Nimiq"}</strong>
+                  </div>
+                  <div>
+                    <span>Consensus</span>
+                    <strong>{wallet.consensus ? "Ready" : "Syncing"}</strong>
+                  </div>
+                  <div>
+                    <span>Block</span>
+                    <strong>{wallet.blockNumber?.toLocaleString() || "—"}</strong>
+                  </div>
+                </div>
+                <form className="payout-form" onSubmit={sendPayout}>
+                  <div className="payout-heading">
+                    <div>
+                      <span className="kicker">REAL NIM PAYMENT</span>
+                      <h3>Send a winner payout</h3>
+                    </div>
+                    <span className="live-badge">LIVE</span>
+                  </div>
+                  <label>
+                    Winner’s Nimiq address
+                    <input
+                      value={payoutRecipient}
+                      onChange={(event) => setPayoutRecipient(event.target.value)}
+                      placeholder="NQ…"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Amount
+                    <div className="reward-input">
+                      <input
+                        type="number"
+                        min="0.00001"
+                        step="0.00001"
+                        value={payoutAmount}
+                        onChange={(event) => setPayoutAmount(event.target.value)}
+                        required
+                      />
+                      <strong>NIM</strong>
+                    </div>
+                  </label>
+                  <button className="primary-cta form-submit" type="submit" disabled={paymentStatus === "sending"}>
+                    {paymentStatus === "sending" ? "WAITING FOR APPROVAL…" : "REVIEW PAYOUT IN NIMIQ PAY"} <span>↗</span>
+                  </button>
+                  <p className="approval-note">Nimiq Pay shows a native confirmation before anything is sent.</p>
+                  {paymentStatus === "sent" && transactionHash && (
+                    <div className="tx-success">
+                      <strong>Payment sent</strong>
+                      <span title={transactionHash}>{formatAddress(transactionHash)}</span>
+                    </div>
+                  )}
+                </form>
+              </>
+            ) : (
+              <>
+                <p className="kicker wallet-kicker">{isInsideNimiqPay ? "NIMIQ PAY DETECTED" : "WALLET REQUIRED"}</p>
+                <h2 id="wallet-title">{isInsideNimiqPay ? "Connect your NIM account" : "Open in Nimiq Pay"}</h2>
+                <p>
+                  {wallet.status === "error"
+                    ? "The request was declined or could not be completed. You can try connecting again."
+                    : isInsideNimiqPay
+                      ? "Nimiq Pay will ask which account you want to share. Your private keys always stay in the wallet."
+                      : "Real wallet access is available when this Mini App runs inside Nimiq Pay."}
+                </p>
+                {isInsideNimiqPay ? (
+                  <button className="primary-cta" onClick={connectWallet} disabled={wallet.status === "connecting"}>
+                    {wallet.status === "connecting" ? "WAITING FOR NIMIQ PAY…" : "CONNECT NIM ACCOUNT"}
+                  </button>
+                ) : (
+                  <>
+                    <button className="primary-cta" onClick={openInNimiqPay}>OPEN NIMIQ PAY <span>↗</span></button>
+                    <p className="browser-note">You can continue browsing the prototype here without connecting.</p>
+                  </>
+                )}
+              </>
+            )}
           </section>
         </div>
       )}
