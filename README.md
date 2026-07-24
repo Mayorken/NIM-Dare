@@ -8,6 +8,10 @@ Drizzle support.
 
 - Node.js `>=22.13.0`
 
+## Project owner
+
+[Kenneth Umoekpe (@Mayorken)](https://github.com/Mayorken) created and maintains NIM Dare. See [CONTRIBUTORS.md](./CONTRIBUTORS.md) for project attribution.
+
 ## Quick Start
 
 ```bash
