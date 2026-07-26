@@ -525,6 +525,27 @@ h1 {
 .report-button:focus-visible { color: #1a1a1a; background: rgba(0, 0, 0, .05); }
 
 .creator-actions { display: flex; flex-direction: column; gap: .5rem; }
+.participant-actions { display: flex; flex-direction: column; gap: .5rem; margin-top: auto; }
+.participant-actions .join-button { margin-top: 0; }
+.proof-button {
+  background: var(--mint);
+  border: var(--line);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 950;
+  padding: 12px;
+}
+.proof-button:hover { background: var(--ink); color: var(--paper); }
+.proof-file {
+  background: var(--cream);
+  border: var(--line);
+  cursor: pointer;
+  display: block;
+  font-size: 12px;
+  margin-top: 8px;
+  padding: 12px;
+  width: 100%;
+}
 
 .text-button {
   border: 0;

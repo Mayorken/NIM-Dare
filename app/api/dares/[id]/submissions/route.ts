@@ -2,14 +2,12 @@ import { env } from "cloudflare:workers";
 import { and, desc, eq } from "drizzle-orm";
 
 import { ensureDatabase, getDb } from "../../../../../db";
-import { challenges, submissions } from "../../../../../db/schema";
+import { challenges, participants, submissions } from "../../../../../db/schema";
 import { screenCaption } from "../../../../../lib/content-rules.ts";
 import { mediaKey, validateMedia, MAX_MEDIA_BYTES } from "../../../../../lib/media.ts";
 import { MODERATION_STATUS, effectiveStatus } from "../../../../../lib/moderation.ts";
 import {
   identify,
-  participantCookie,
-  readParticipantId,
 } from "../../../../../lib/request-identity.ts";
 import { enforceRateLimit } from "../../../../../lib/rate-limit.ts";
 import { isSameOrigin, readSession } from "../../../../../lib/session.ts";
@@ -110,6 +108,30 @@ export async function POST(
       );
     }
 
+    if (!participantId) {
+      return Response.json(
+        { error: "Join this dare before submitting proof." },
+        { status: 403 },
+      );
+    }
+
+    const [joined] = await getDb()
+      .select({ id: participants.id })
+      .from(participants)
+      .where(
+        and(
+          eq(participants.challengeId, id),
+          eq(participants.participantId, participantId),
+        ),
+      )
+      .limit(1);
+    if (!joined) {
+      return Response.json(
+        { error: "Join this dare before submitting proof." },
+        { status: 403 },
+      );
+    }
+
     const form = await request.formData().catch(() => null);
     if (!form) {
       return Response.json({ error: "Expected a multipart upload." }, { status: 400 });
@@ -174,7 +196,6 @@ export async function POST(
       });
     }
 
-    const participant = readParticipantId(request) ?? crypto.randomUUID();
     const now = new Date();
 
     const [row] = await getDb()
@@ -182,7 +203,7 @@ export async function POST(
       .values({
         id: crypto.randomUUID(),
         challengeId: id,
-        participantId: participant,
+        participantId,
         authorAddress: await readSession(request),
         caption: caption || null,
         mediaKey: storedKey,
@@ -199,11 +220,6 @@ export async function POST(
       })
       .returning();
 
-    const headers = new Headers();
-    if (!readParticipantId(request)) {
-      headers.set("Set-Cookie", participantCookie(participant));
-    }
-
     return Response.json(
       {
         submission: {
@@ -214,7 +230,7 @@ export async function POST(
         },
         pendingReview: row.moderationStatus === MODERATION_STATUS.pending,
       },
-      { status: 201, headers },
+      { status: 201 },
     );
   } catch (error) {
     return Response.json(

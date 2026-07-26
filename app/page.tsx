@@ -98,6 +98,10 @@ export default function Home() {
   const [reportReason, setReportReason] = useState("dangerous");
   const [reportDetails, setReportDetails] = useState("");
   const [reportStatus, setReportStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [proofTarget, setProofTarget] = useState<Dare | null>(null);
+  const [proofCaption, setProofCaption] = useState("");
+  const [proofFile, setProofFile] = useState<File | null>(null);
+  const [proofStatus, setProofStatus] = useState<"idle" | "sending" | "sent">("idle");
   const providerRef = useRef<NimiqProvider | null>(null);
 
   const isInsideNimiqPay = typeof window !== "undefined" && Boolean(window.nimiq);
@@ -474,6 +478,46 @@ export default function Home() {
     }
   }
 
+  function openProof(dare: Dare) {
+    setProofTarget(dare);
+    setProofCaption("");
+    setProofFile(null);
+    setProofStatus("idle");
+  }
+
+  async function submitProof(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!proofTarget || (!proofCaption.trim() && !proofFile)) return;
+
+    setProofStatus("sending");
+    try {
+      const form = new FormData();
+      form.set("caption", proofCaption.trim());
+      if (proofFile) form.set("media", proofFile);
+
+      const response = await fetch(
+        `/api/dares/${encodeURIComponent(proofTarget.id)}/submissions`,
+        { method: "POST", body: form },
+      );
+      const payload = await response.json() as {
+        pendingReview?: boolean;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || "Unable to submit proof.");
+
+      setProofStatus("sent");
+      notify(
+        payload.pendingReview
+          ? "Proof uploaded and sent for review."
+          : "Proof submitted successfully.",
+      );
+      window.setTimeout(() => setProofTarget(null), 1200);
+    } catch (error) {
+      setProofStatus("idle");
+      notify(messageFromError(error));
+    }
+  }
+
   function referralCode() {
     const key = "nim_dare_referral_code";
     const existing = window.localStorage.getItem(key);
@@ -630,9 +674,16 @@ export default function Home() {
                     </button>
                   </div>
                 ) : (
+                  <div className="participant-actions">
                   <button className={isJoined ? "join-button joined" : "join-button"} onClick={() => joinDare(dare)}>
                     {isJoined ? "YOU’RE IN ✓" : "TAKE THE DARE →"}
                   </button>
+                  {isJoined && (
+                    <button className="proof-button" onClick={() => openProof(dare)}>
+                      SUBMIT PROOF ↑
+                    </button>
+                  )}
+                  </div>
                 )}
 
                 {!dare.isCreator && (
@@ -848,6 +899,59 @@ export default function Home() {
                 Reports are private. When several people report the same dare it is
                 hidden automatically while a moderator reviews it. See the{" "}
                 <a href="/rules">community rules</a>.
+              </p>
+            </form>
+          </section>
+        </div>
+      )}
+
+      {proofTarget && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setProofTarget(null)}>
+          <section
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="proof-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <button className="close-button" onClick={() => setProofTarget(null)} aria-label="Close">Ã—</button>
+            <p className="kicker">PROOF OF COMPLETION</p>
+            <h2 id="proof-title">Show what you did</h2>
+            <p className="report-target">&ldquo;{proofTarget.title}&rdquo;</p>
+
+            <form onSubmit={submitProof}>
+              <label>
+                Caption <span className="optional-label">Optional with media</span>
+                <textarea
+                  value={proofCaption}
+                  onChange={(event) => setProofCaption(event.target.value)}
+                  placeholder="Tell the creator how you completed the dareâ€¦"
+                  maxLength={500}
+                />
+              </label>
+              <label>
+                Photo or video <span className="optional-label">JPEG, PNG, GIF, WebP or MP4 · max 8 MB</span>
+                <input
+                  className="proof-file"
+                  type="file"
+                  accept="image/jpeg,image/png,image/gif,image/webp,video/mp4"
+                  onChange={(event) => setProofFile(event.target.files?.[0] ?? null)}
+                />
+              </label>
+              <button
+                className="primary-cta form-submit"
+                type="submit"
+                disabled={proofStatus !== "idle" || (!proofCaption.trim() && !proofFile)}
+              >
+                {proofStatus === "sending"
+                  ? "UPLOADINGâ€¦"
+                  : proofStatus === "sent"
+                    ? "PROOF SENT âœ“"
+                    : "SUBMIT PROOF"}
+              </button>
+              <p className="approval-note">
+                Media is private until a moderator approves it. Do not upload
+                personal, unsafe, or illegal content.
               </p>
             </form>
           </section>

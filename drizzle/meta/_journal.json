@@ -22,6 +22,13 @@
       "when": 1784927650081,
       "tag": "0002_wonderful_bloodscream",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "6",
+      "when": 1785081850788,
+      "tag": "0003_broken_jazinda",
+      "breakpoints": true
     }
   ]
 }
