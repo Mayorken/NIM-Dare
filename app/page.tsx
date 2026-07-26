@@ -13,14 +13,30 @@ type Dare = {
   deadlineAt: string;
   createdAt: string;
   accent: string;
+  /** Only sent for dares the viewer owns; null for everyone else's. */
   creatorAddress: string | null;
+  isCreator: boolean;
   status: string;
   winnerAddress: string | null;
   winnerName: string | null;
   payoutTxHash: string | null;
   paidAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
   joined: boolean;
 };
+
+const REPORT_REASONS: Array<{ value: string; label: string }> = [
+  { value: "dangerous", label: "Dangerous or harmful" },
+  { value: "sexual", label: "Sexual content" },
+  { value: "harassment", label: "Harassment or threats" },
+  { value: "hate", label: "Hate speech" },
+  { value: "scam", label: "Scam or won't pay" },
+  { value: "spam", label: "Spam" },
+  { value: "impersonation", label: "Impersonation" },
+  { value: "illegal", label: "Illegal activity" },
+  { value: "other", label: "Something else" },
+];
 
 type WalletState = {
   address: string;
@@ -78,14 +94,18 @@ export default function Home() {
   const [paymentStatus, setPaymentStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [transactionHash, setTransactionHash] = useState("");
   const [focusedDareId, setFocusedDareId] = useState("");
+  const [reportTarget, setReportTarget] = useState<Dare | null>(null);
+  const [reportReason, setReportReason] = useState("dangerous");
+  const [reportDetails, setReportDetails] = useState("");
+  const [reportStatus, setReportStatus] = useState<"idle" | "sending" | "sent">("idle");
   const providerRef = useRef<NimiqProvider | null>(null);
 
   const isInsideNimiqPay = typeof window !== "undefined" && Boolean(window.nimiq);
+  // `isCreator` is decided server-side from the session; other people's
+  // addresses are no longer sent to the client to compare against.
   const visibleDares = useMemo(
-    () => view === "created" && wallet.address
-      ? dares.filter((dare) => dare.creatorAddress === wallet.address)
-      : dares,
-    [dares, view, wallet.address],
+    () => (view === "created" ? dares.filter((dare) => dare.isCreator) : dares),
+    [dares, view],
   );
 
   useEffect(() => {
@@ -153,11 +173,8 @@ export default function Home() {
       const response = await fetch("/api/dares", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: title.trim(),
-          reward: amount,
-          creatorAddress: wallet.address,
-        }),
+        // Ownership comes from the session cookie, not from the body.
+        body: JSON.stringify({ title: title.trim(), reward: amount }),
       });
       const payload = await response.json() as { dare?: Dare; error?: string };
       if (!response.ok || !payload.dare) {
@@ -195,22 +212,76 @@ export default function Home() {
       if (isErrorResponse(accountsResult)) throw accountsResult;
       if (!accountsResult.length) throw new Error("No Nimiq account was shared.");
 
+      const address = accountsResult[0];
+
+      // Listing an account only says the wallet is willing to name it. Signing
+      // the server's nonce is what proves control of it, and that proof is what
+      // creating dares and recording payouts is gated on.
+      await proveOwnership(provider, address);
+
       const [consensus, blockNumber] = await Promise.all([
         provider.isConsensusEstablished(),
         provider.getBlockNumber(),
       ]);
 
       setWallet({
-        address: accountsResult[0],
+        address,
         blockNumber,
         consensus,
         network: provider.getNetwork() || "Nimiq",
         status: "connected",
       });
+      // Ownership flags are computed per-session, so refresh the feed.
+      await refreshDares();
       notify("Nimiq Pay connected.");
     } catch (error) {
       setWallet((current) => ({ ...current, status: "error" }));
       notify(messageFromError(error));
+    }
+  }
+
+  /** Sign the server's one-time nonce and exchange it for a session. */
+  async function proveOwnership(provider: NimiqProvider, address: string) {
+    const nonceResponse = await fetch("/api/auth/nonce", { method: "POST" });
+    const noncePayload = (await nonceResponse.json()) as {
+      nonce?: string;
+      message?: string;
+      error?: string;
+    };
+
+    if (!nonceResponse.ok || !noncePayload.nonce || !noncePayload.message) {
+      throw new Error(noncePayload.error || "Could not start sign-in.");
+    }
+
+    const signed = await provider.sign(noncePayload.message);
+    if (isErrorResponse(signed)) throw signed;
+
+    const sessionResponse = await fetch("/api/auth/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        address,
+        nonce: noncePayload.nonce,
+        publicKey: signed.publicKey,
+        signature: signed.signature,
+      }),
+    });
+    const sessionPayload = (await sessionResponse.json()) as { error?: string };
+
+    if (!sessionResponse.ok) {
+      throw new Error(sessionPayload.error || "Could not verify your wallet.");
+    }
+  }
+
+  async function refreshDares() {
+    try {
+      const response = await fetch("/api/dares");
+      const payload = (await response.json()) as { dares?: Dare[]; error?: string };
+      if (!response.ok) throw new Error(payload.error || "Unable to load dares.");
+      setDares(payload.dares ?? []);
+      setDaresStatus("ready");
+    } catch {
+      setDaresStatus("error");
     }
   }
 
@@ -243,7 +314,6 @@ export default function Home() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          creatorAddress: wallet.address,
           winnerAddress: payoutRecipient.trim(),
           winnerName: winnerName.trim(),
           payoutTxHash: result,
@@ -282,7 +352,7 @@ export default function Home() {
   }
 
   function beginPayout(dare: Dare) {
-    if (wallet.status !== "connected" || wallet.address !== dare.creatorAddress) {
+    if (wallet.status !== "connected" || !dare.isCreator) {
       void connectWallet();
       notify("Connect the creator wallet to approve this prize.");
       return;
@@ -299,6 +369,78 @@ export default function Home() {
   function closeWallet() {
     setShowWallet(false);
     if (paymentStatus !== "sending") setSelectedPayoutDare(null);
+  }
+
+  function openReport(dare: Dare) {
+    setReportTarget(dare);
+    setReportReason("dangerous");
+    setReportDetails("");
+    setReportStatus("idle");
+  }
+
+  async function submitReport(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!reportTarget) return;
+
+    setReportStatus("sending");
+
+    try {
+      const response = await fetch("/api/reports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          targetType: "challenge",
+          targetId: reportTarget.id,
+          category: reportReason,
+          details: reportDetails.trim(),
+        }),
+      });
+      const payload = (await response.json()) as {
+        alreadyReported?: boolean;
+        error?: string;
+      };
+
+      if (!response.ok) throw new Error(payload.error || "Unable to send report.");
+
+      setReportStatus("sent");
+      notify(
+        payload.alreadyReported
+          ? "You already reported this. Thanks — we're on it."
+          : "Report sent. Thanks for flagging it.",
+      );
+      window.setTimeout(() => setReportTarget(null), 1200);
+    } catch (error) {
+      setReportStatus("idle");
+      notify(messageFromError(error));
+    }
+  }
+
+  async function cancelDare(dare: Dare) {
+    if (!dare.isCreator) return;
+    if (!window.confirm(`Cancel "${dare.title}"? This cannot be undone.`)) return;
+
+    try {
+      const response = await fetch(`/api/dares/${encodeURIComponent(dare.id)}/cancel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "" }),
+      });
+      const payload = (await response.json()) as {
+        dare?: Partial<Dare>;
+        error?: string;
+      };
+
+      if (!response.ok || !payload.dare) {
+        throw new Error(payload.error || "Unable to cancel dare.");
+      }
+
+      setDares((current) =>
+        current.map((item) => (item.id === dare.id ? { ...item, ...payload.dare } : item)),
+      );
+      notify("Dare cancelled. Nobody owes anything.");
+    } catch (error) {
+      notify(messageFromError(error));
+    }
   }
 
   function openInNimiqPay() {
@@ -462,20 +604,44 @@ export default function Home() {
                     <button onClick={() => void shareDare(dare)} aria-label={`Share ${dare.title}`}>SHARE ↗</button>
                   </div>
                 </div>
-                {view === "created" && dare.creatorAddress === wallet.address ? (
-                  dare.status === "paid" ? (
-                    <div className="paid-state">
-                      <strong>PRIZE PAID ✓</strong>
-                      <span>{dare.winnerName || formatAddress(dare.winnerAddress || "")}</span>
-                    </div>
-                  ) : (
+
+                {dare.status === "paid" ? (
+                  <div className="paid-state">
+                    <strong>PRIZE PAID ✓</strong>
+                    <span>{dare.winnerName || formatAddress(dare.winnerAddress || "")}</span>
+                  </div>
+                ) : dare.status === "cancelled" ? (
+                  <div className="closed-state">
+                    <strong>CANCELLED</strong>
+                    <span>No prize is owed for this dare.</span>
+                  </div>
+                ) : dare.status === "expired" ? (
+                  <div className="closed-state">
+                    <strong>ENDED</strong>
+                    <span>This dare closed without a payout.</span>
+                  </div>
+                ) : dare.isCreator ? (
+                  <div className="creator-actions">
                     <button className="join-button creator-action" onClick={() => beginPayout(dare)}>
-                      APPROVE & PAY WINNER →
+                      APPROVE &amp; PAY WINNER →
                     </button>
-                  )
+                    <button className="text-button" onClick={() => void cancelDare(dare)}>
+                      Cancel dare
+                    </button>
+                  </div>
                 ) : (
                   <button className={isJoined ? "join-button joined" : "join-button"} onClick={() => joinDare(dare)}>
                     {isJoined ? "YOU’RE IN ✓" : "TAKE THE DARE →"}
+                  </button>
+                )}
+
+                {!dare.isCreator && (
+                  <button
+                    className="report-button"
+                    onClick={() => openReport(dare)}
+                    aria-label={`Report ${dare.title}`}
+                  >
+                    ⚑ Report
                   </button>
                 )}
               </article>
@@ -521,7 +687,12 @@ export default function Home() {
               <button className="primary-cta form-submit" type="submit" disabled={creating}>
                 {creating ? "SAVING DARE…" : "CREATE DARE"} <span>↗</span>
               </button>
-              <p className="approval-note">The reward is a pledge until you approve a payout to the winner in Nimiq Pay.</p>
+              <p className="approval-note">
+                No NIM is taken or held now. The reward stays in your wallet until
+                you approve a payout in Nimiq Pay — and once sent it cannot be
+                reversed. Keep it legal and safe: see the{" "}
+                <a href="/rules">community rules</a>.
+              </p>
             </form>
           </section>
         </div>
@@ -588,7 +759,12 @@ export default function Home() {
                   <button className="primary-cta form-submit" type="submit" disabled={paymentStatus === "sending"}>
                     {paymentStatus === "sending" ? "WAITING FOR APPROVAL…" : "REVIEW PAYOUT IN NIMIQ PAY"} <span>↗</span>
                   </button>
-                  <p className="approval-note">You choose the winner. Nimiq Pay shows the exact address and {selectedPayoutDare.reward} NIM amount before sending.</p>
+                  <p className="approval-note">
+                    You choose the winner. Nimiq Pay shows the exact address and{" "}
+                    {selectedPayoutDare.reward} NIM amount before sending. This
+                    transfer is final — it cannot be reversed or refunded. See{" "}
+                    <a href="/payments">payments &amp; disputes</a>.
+                  </p>
                   {paymentStatus === "sent" && transactionHash && (
                     <div className="tx-success">
                       <strong>Payment sent</strong>
@@ -624,6 +800,70 @@ export default function Home() {
           </section>
         </div>
       )}
+
+      {reportTarget && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setReportTarget(null)}>
+          <section
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="report-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <button className="close-button" onClick={() => setReportTarget(null)} aria-label="Close">×</button>
+            <p className="kicker">REPORT</p>
+            <h2 id="report-title">What&rsquo;s wrong with this dare?</h2>
+            <p className="report-target">&ldquo;{reportTarget.title}&rdquo;</p>
+
+            <form onSubmit={submitReport}>
+              <label>
+                Reason
+                <select value={reportReason} onChange={(event) => setReportReason(event.target.value)}>
+                  {REPORT_REASONS.map((reason) => (
+                    <option key={reason.value} value={reason.value}>{reason.label}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Anything else? <span className="optional-label">Optional</span>
+                <textarea
+                  value={reportDetails}
+                  onChange={(event) => setReportDetails(event.target.value)}
+                  placeholder="Add detail that would help a moderator…"
+                  maxLength={500}
+                />
+              </label>
+              <button
+                className="primary-cta form-submit"
+                type="submit"
+                disabled={reportStatus !== "idle"}
+              >
+                {reportStatus === "sending"
+                  ? "SENDING…"
+                  : reportStatus === "sent"
+                    ? "REPORT SENT ✓"
+                    : "SEND REPORT"}
+              </button>
+              <p className="approval-note">
+                Reports are private. When several people report the same dare it is
+                hidden automatically while a moderator reviews it. See the{" "}
+                <a href="/rules">community rules</a>.
+              </p>
+            </form>
+          </section>
+        </div>
+      )}
+
+      <footer className="site-footer">
+        <p>
+          Rewards are paid directly by creators from their own wallets. NIM Dare
+          never holds your funds and cannot reverse a transaction.
+        </p>
+        <nav className="footer-links">
+          <a href="/rules">Community rules</a>
+          <a href="/payments">Payments &amp; disputes</a>
+        </nav>
+      </footer>
 
       {toast && <div className="toast" role="status">{toast}</div>}
     </main>

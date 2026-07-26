@@ -89,6 +89,49 @@ or enforce explicit server-side membership or allowlist checks.
 Use SIWC for account pages, user-specific dashboards, saved records, and write
 actions tied to the current ChatGPT user. Leave public content anonymous.
 
+## Moderation
+
+User-submitted text and media are screened before publication and can be
+reported by anyone. See `app/rules` and `app/payments` for the user-facing
+policies.
+
+### Required configuration
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `MODERATION_ADMIN_TOKEN` | **Yes, to review anything** | Bearer token for `/api/admin/moderation`. While unset the review queue returns 503 and *nothing can be approved or restored* — auto-hidden content simply stays hidden. |
+| `MODERATION_SALT` | Recommended | Salt for hashing IPs and addresses. If unset, a random salt is generated once and stored in `app_settings`; set it explicitly to keep hashes stable across databases. |
+
+Media uploads need the R2 binding declared in `.openai/hosting.json`
+(`"r2": "MEDIA"`). Without it, uploads return 503 and text-only entries still work.
+
+### How it behaves
+
+- **Screening** — `lib/content-rules.ts` blocks dangerous, sexual, abusive and
+  link-bearing text outright, and queues spam-like text as `flagged` (still
+  visible) rather than refusing it.
+- **Reporting** — `POST /api/reports`, no wallet required. One report per
+  person per item, enforced by a unique index.
+- **Auto-hide** — `AUTO_HIDE_THRESHOLD` (3) *distinct* reporters hides an item
+  pending review. One person reporting repeatedly cannot hide anything.
+- **Media** — held as `pending` and never served publicly until approved.
+  Uploads are sniffed by magic bytes; SVG is refused.
+- **Review** — `GET /api/admin/moderation` lists the queue;
+  `POST` applies `approve`, `restore` or `remove`. Every decision is written to
+  `moderation_actions`.
+
+### Wallet ownership
+
+Creating a dare, cancelling one, and recording a payout all require a session
+proved by signing a single-use nonce (`/api/auth/nonce` then
+`/api/auth/session`). Ownership is never read from the request body, and
+creator addresses are no longer exposed to other viewers.
+
+> **Not yet verified against a live wallet.** Signature checking accepts both
+> the documented Nimiq signed-message framing and a bare-message signature.
+> Confirm which one Nimiq Pay actually produces before launch — see
+> `lib/signature.ts`.
+
 ## Useful Commands
 
 - `npm run dev`: start local development

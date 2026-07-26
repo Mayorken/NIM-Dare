@@ -1,6 +1,14 @@
-import { count, desc, eq, sql } from "drizzle-orm";
+import { count, desc, eq, inArray, sql } from "drizzle-orm";
 import { ensureDatabase, getDb } from "../../../db";
 import { challenges, participants } from "../../../db/schema";
+import { screenChallengeTitle } from "../../../lib/content-rules.ts";
+import {
+  PUBLIC_MODERATION_STATUSES,
+  effectiveStatus,
+} from "../../../lib/moderation.ts";
+import { identify, readParticipantId } from "../../../lib/request-identity.ts";
+import { enforceRateLimit } from "../../../lib/rate-limit.ts";
+import { isSameOrigin, readSession } from "../../../lib/session.ts";
 
 const seedChallenges = [
   {
@@ -38,11 +46,6 @@ const seedChallenges = [
   },
 ];
 
-function participantIdFromRequest(request: Request) {
-  const cookie = request.headers.get("cookie") ?? "";
-  return cookie.match(/(?:^|;\s*)nim_dare_id=([a-zA-Z0-9-]+)/)?.[1] ?? null;
-}
-
 async function seedIfEmpty() {
   const db = getDb();
   const [result] = await db.select({ total: count() }).from(challenges);
@@ -65,9 +68,15 @@ function serializeDare(row: {
   paidAt: Date | null;
   deadlineAt: Date;
   createdAt: Date;
+  cancelledAt: Date | null;
+  cancelReason: string | null;
   players: number;
   referrals: number;
-}, joined: boolean) {
+}, joined: boolean, viewerAddress: string | null) {
+  const isCreator = Boolean(
+    row.creatorAddress && viewerAddress && row.creatorAddress === viewerAddress,
+  );
+
   return {
     id: row.id,
     emoji: row.emoji,
@@ -78,12 +87,17 @@ function serializeDare(row: {
     deadlineAt: row.deadlineAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     accent: row.accent,
-    creatorAddress: row.creatorAddress,
-    status: row.status,
-    winnerAddress: row.winnerAddress,
+    // Only the owner needs the raw address; publishing every creator address
+    // let anyone impersonate a creator back when ownership was self-asserted.
+    creatorAddress: isCreator ? row.creatorAddress : null,
+    isCreator,
+    status: effectiveStatus(row.status, row.deadlineAt),
     winnerName: row.winnerName,
+    winnerAddress: row.winnerAddress,
     payoutTxHash: row.payoutTxHash,
     paidAt: row.paidAt?.toISOString() ?? null,
+    cancelledAt: row.cancelledAt?.toISOString() ?? null,
+    cancelReason: row.cancelReason,
     joined,
   };
 }
@@ -94,6 +108,8 @@ export async function GET(request: Request) {
     await seedIfEmpty();
 
     const db = getDb();
+    const viewerAddress = await readSession(request);
+
     const rows = await db
       .select({
         id: challenges.id,
@@ -109,16 +125,20 @@ export async function GET(request: Request) {
         paidAt: challenges.paidAt,
         deadlineAt: challenges.deadlineAt,
         createdAt: challenges.createdAt,
+        cancelledAt: challenges.cancelledAt,
+        cancelReason: challenges.cancelReason,
         players: count(participants.id),
         referrals: sql<number>`count(${participants.referrerCode})`,
       })
       .from(challenges)
+      // Hidden and removed dares never reach the public feed.
+      .where(inArray(challenges.moderationStatus, [...PUBLIC_MODERATION_STATUSES]))
       .leftJoin(participants, eq(participants.challengeId, challenges.id))
       .groupBy(challenges.id)
       .orderBy(desc(challenges.createdAt))
       .limit(50);
 
-    const participantId = participantIdFromRequest(request);
+    const participantId = readParticipantId(request);
     const joinedIds = new Set<string>();
 
     if (participantId) {
@@ -130,7 +150,7 @@ export async function GET(request: Request) {
     }
 
     return Response.json({
-      dares: rows.map((row) => serializeDare(row, joinedIds.has(row.id))),
+      dares: rows.map((row) => serializeDare(row, joinedIds.has(row.id), viewerAddress)),
     });
   } catch (error) {
     return Response.json(
@@ -142,44 +162,82 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
+    if (!isSameOrigin(request)) {
+      return Response.json({ error: "Cross-origin request refused." }, { status: 403 });
+    }
+
     await ensureDatabase();
-    const payload = (await request.json()) as {
+
+    // Ownership comes from the signed-in session, never from the request body.
+    const creatorAddress = await readSession(request);
+    if (!creatorAddress) {
+      return Response.json(
+        { error: "Connect your Nimiq wallet before creating a dare." },
+        { status: 401 },
+      );
+    }
+
+    const { participantId, ipHash } = await identify(request);
+    const limited = await enforceRateLimit("createChallenge", [
+      `addr:${creatorAddress}`,
+      participantId,
+      ipHash,
+    ]);
+    if (limited) return limited;
+
+    const payload = (await request.json().catch(() => ({}))) as {
       title?: string;
       reward?: number;
-      creatorAddress?: string;
     };
 
     const title = payload.title?.trim() ?? "";
     const reward = Number(payload.reward);
 
-    if (!title || title.length > 90) {
-      return Response.json({ error: "Challenge must be between 1 and 90 characters." }, { status: 400 });
+    const screened = screenChallengeTitle(title);
+    if (screened.verdict === "block") {
+      return Response.json(
+        { error: screened.message, reasons: screened.reasons },
+        { status: 422 },
+      );
     }
 
     if (!Number.isFinite(reward) || reward < 1 || reward > 100_000) {
-      return Response.json({ error: "Reward must be between 1 and 100,000 NIM." }, { status: 400 });
+      return Response.json(
+        { error: "Reward must be between 1 and 100,000 NIM." },
+        { status: 400 },
+      );
     }
 
     const now = new Date();
-    const id = crypto.randomUUID();
     const [row] = await getDb()
       .insert(challenges)
       .values({
-        id,
+        id: crypto.randomUUID(),
         emoji: "🔥",
         title,
         rewardLuna: Math.round(reward * 100_000),
         accent: "orange",
-        creatorAddress: payload.creatorAddress?.trim() || null,
+        creatorAddress,
         status: "open",
+        // "review" stays visible but lands in the moderation queue; hiding it
+        // outright would punish the false positives this tier exists to catch.
+        moderationStatus: screened.verdict === "review" ? "flagged" : "active",
+        moderationNote: screened.reasons.join(",") || null,
         deadlineAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
         createdAt: now,
       })
       .returning();
 
-    return Response.json({
-      dare: serializeDare({ ...row, players: 0, referrals: 0 }, false),
-    }, { status: 201 });
+    return Response.json(
+      {
+        dare: serializeDare(
+          { ...row, players: 0, referrals: 0 },
+          false,
+          creatorAddress,
+        ),
+      },
+      { status: 201 },
+    );
   } catch (error) {
     return Response.json(
       { error: error instanceof Error ? error.message : "Unable to create dare." },
