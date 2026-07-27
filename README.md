@@ -1,8 +1,8 @@
-# vinext-starter
+# NIM Dare
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+NIM Dare is a production-ready social challenge Mini App for Nimiq Pay.
+Creators publish a dare and pledge a NIM reward, participants join and submit
+proof, and the creator manually approves the winner's non-custodial payout.
 
 ## Prerequisites
 
@@ -20,7 +20,8 @@ npm run dev
 npm run build
 ```
 
-This starter does not use `wrangler.jsonc`.
+The app runs on vinext with Cloudflare D1 for application data and R2 for
+moderated proof uploads.
 
 ## Included Shape
 
@@ -136,7 +137,7 @@ creator addresses are no longer exposed to other viewers.
 
 - `npm run dev`: start local development
 - `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
+- `npm test`: build NIM Dare and run the product, wallet-signature, and content-safety tests
 - `npm run db:generate`: generate Drizzle migrations after schema changes
 
 ## Learn More

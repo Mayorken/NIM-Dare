@@ -594,7 +594,7 @@ export default function Home() {
           <div className="avatar-stack" aria-hidden="true">
             <span>😎</span><span>🤠</span><span>🤩</span>
           </div>
-          <p><strong>2,418 dares</strong><br />completed this week</p>
+          <p><strong>Non-custodial rewards</strong><br />Creators approve every payout</p>
         </div>
         <div className="hero-sticker">
           <span>WIN</span>
@@ -843,7 +843,7 @@ export default function Home() {
                 ) : (
                   <>
                     <button className="primary-cta" onClick={openInNimiqPay}>OPEN NIMIQ PAY <span>↗</span></button>
-                    <p className="browser-note">You can continue browsing the prototype here without connecting.</p>
+                    <p className="browser-note">You can browse public dares here, then open Nimiq Pay to join or create one.</p>
                   </>
                 )}
               </>
