@@ -1,5 +1,7 @@
 # NIM Dare
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 NIM Dare is a production-ready social challenge Mini App for Nimiq Pay.
 Creators publish a dare and pledge a NIM reward, participants join and submit
 proof, and the creator manually approves the winner's non-custodial payout.
@@ -144,3 +146,7 @@ creator addresses are no longer exposed to other viewers.
 
 - [vinext Documentation](https://github.com/cloudflare/vinext)
 - [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+
+## License
+
+NIM Dare is open source under the [MIT License](./LICENSE).
