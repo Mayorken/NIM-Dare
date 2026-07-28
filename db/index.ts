@@ -176,12 +176,6 @@ export function ensureDatabase() {
         CREATE INDEX IF NOT EXISTS submissions_moderation_idx ON submissions (moderation_status)
       `),
       env.DB.prepare(`
-        CREATE INDEX IF NOT EXISTS challenges_moderation_idx ON challenges (moderation_status)
-      `),
-      env.DB.prepare(`
-        CREATE INDEX IF NOT EXISTS challenges_status_idx ON challenges (status)
-      `),
-      env.DB.prepare(`
         CREATE INDEX IF NOT EXISTS moderation_actions_target_idx
         ON moderation_actions (target_type, target_id)
       `),
@@ -205,6 +199,18 @@ export function ensureDatabase() {
     if (!participantInfo.results.some((column) => column.name === "referrer_code")) {
       await env.DB.prepare("ALTER TABLE participants ADD COLUMN referrer_code TEXT").run();
     }
+
+    // These indexes reference columns introduced by the compatibility
+    // migration above. Creating them in the initial batch would make an older
+    // database fail before the missing columns could be added.
+    await env.DB.batch([
+      env.DB.prepare(`
+        CREATE INDEX IF NOT EXISTS challenges_moderation_idx ON challenges (moderation_status)
+      `),
+      env.DB.prepare(`
+        CREATE INDEX IF NOT EXISTS challenges_status_idx ON challenges (status)
+      `),
+    ]);
   })();
 
   return initialization;
