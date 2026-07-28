@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { init, type ErrorResponse, type NimiqProvider } from "@nimiq/mini-app-sdk";
+import { truncateUtf8 } from "../lib/nimiq-data.ts";
 
 type Dare = {
   id: string;
@@ -93,7 +94,11 @@ export default function Home() {
   const [selectedPayoutDare, setSelectedPayoutDare] = useState<Dare | null>(null);
   const [paymentStatus, setPaymentStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
   const [transactionHash, setTransactionHash] = useState("");
-  const [focusedDareId, setFocusedDareId] = useState("");
+  const [focusedDareId] = useState(() =>
+    typeof window === "undefined"
+      ? ""
+      : new URLSearchParams(window.location.search).get("dare") || "",
+  );
   const [reportTarget, setReportTarget] = useState<Dare | null>(null);
   const [reportReason, setReportReason] = useState("dangerous");
   const [reportDetails, setReportDetails] = useState("");
@@ -113,22 +118,7 @@ export default function Home() {
   );
 
   useEffect(() => {
-    if (!window.nimiq) {
-      setWallet((current) => ({ ...current, status: "unavailable" }));
-      return;
-    }
-
-    providerRef.current = window.nimiq;
-    setWallet((current) => ({
-      ...current,
-      network: window.nimiq?.getNetwork() || "Nimiq",
-      status: "idle",
-    }));
-  }, []);
-
-  useEffect(() => {
     const linkedDare = new URLSearchParams(window.location.search).get("dare") || "";
-    setFocusedDareId(linkedDare);
     let active = true;
 
     fetch("/api/dares")
@@ -307,7 +297,7 @@ export default function Home() {
       const result = await provider.sendBasicTransactionWithData({
         recipient: payoutRecipient.trim(),
         value: Math.round(amount * 100_000),
-        data: `NIM Dare prize: ${selectedPayoutDare.title}`.slice(0, 64),
+        data: truncateUtf8(`NIM Dare prize: ${selectedPayoutDare.title}`, 64),
       });
 
       if (isErrorResponse(result)) throw result;
@@ -914,18 +904,19 @@ export default function Home() {
             aria-labelledby="proof-title"
             onMouseDown={(event) => event.stopPropagation()}
           >
-            <button className="close-button" onClick={() => setProofTarget(null)} aria-label="Close">Ã—</button>
+            <button className="close-button" onClick={() => setProofTarget(null)} aria-label="Close">×</button>
             <p className="kicker">PROOF OF COMPLETION</p>
             <h2 id="proof-title">Show what you did</h2>
             <p className="report-target">&ldquo;{proofTarget.title}&rdquo;</p>
 
             <form onSubmit={submitProof}>
               <label>
-                Caption <span className="optional-label">Optional with media</span>
+                How you completed the dare{" "}
+                <span className="optional-label">Optional with media</span>
                 <textarea
                   value={proofCaption}
                   onChange={(event) => setProofCaption(event.target.value)}
-                  placeholder="Tell the creator how you completed the dareâ€¦"
+                  placeholder="Describe how you completed the dare…"
                   maxLength={500}
                 />
               </label>
@@ -944,9 +935,9 @@ export default function Home() {
                 disabled={proofStatus !== "idle" || (!proofCaption.trim() && !proofFile)}
               >
                 {proofStatus === "sending"
-                  ? "UPLOADINGâ€¦"
+                  ? "UPLOADING…"
                   : proofStatus === "sent"
-                    ? "PROOF SENT âœ“"
+                    ? "PROOF SENT ✓"
                     : "SUBMIT PROOF"}
               </button>
               <p className="approval-note">
