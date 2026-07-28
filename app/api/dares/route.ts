@@ -10,50 +10,6 @@ import { identify, readParticipantId } from "../../../lib/request-identity.ts";
 import { enforceRateLimit } from "../../../lib/rate-limit.ts";
 import { isSameOrigin, readSession } from "../../../lib/session.ts";
 
-const seedChallenges = [
-  {
-    id: "seed-laugh",
-    emoji: "⚡",
-    title: "Make me laugh in one sentence",
-    rewardLuna: 500_000,
-    accent: "yellow",
-    creatorAddress: null,
-    status: "open",
-    deadlineAt: new Date("2030-01-01T00:00:00.000Z"),
-    createdAt: new Date("2026-07-24T08:00:00.000Z"),
-  },
-  {
-    id: "seed-song",
-    emoji: "🎵",
-    title: "Name this song from three clues",
-    rewardLuna: 300_000,
-    accent: "lilac",
-    creatorAddress: null,
-    status: "open",
-    deadlineAt: new Date("2030-01-02T00:00:00.000Z"),
-    createdAt: new Date("2026-07-24T07:00:00.000Z"),
-  },
-  {
-    id: "seed-pushups",
-    emoji: "🏃",
-    title: "20 push-ups in 30 seconds",
-    rewardLuna: 1_000_000,
-    accent: "mint",
-    creatorAddress: null,
-    status: "open",
-    deadlineAt: new Date("2030-01-03T00:00:00.000Z"),
-    createdAt: new Date("2026-07-24T06:00:00.000Z"),
-  },
-];
-
-async function seedIfEmpty() {
-  const db = getDb();
-  const [result] = await db.select({ total: count() }).from(challenges);
-  if (result.total > 0) return;
-
-  await db.insert(challenges).values(seedChallenges).onConflictDoNothing();
-}
-
 function serializeDare(row: {
   id: string;
   emoji: string;
@@ -105,7 +61,6 @@ function serializeDare(row: {
 export async function GET(request: Request) {
   try {
     await ensureDatabase();
-    await seedIfEmpty();
 
     const db = getDb();
     const viewerAddress = await readSession(request);
