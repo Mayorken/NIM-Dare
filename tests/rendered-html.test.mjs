@@ -5,9 +5,10 @@ import test from "node:test";
 const root = new URL("../", import.meta.url);
 
 test("ships NIM Dare product metadata without starter preview markers", async () => {
-  const [page, layout] = await Promise.all([
+  const [page, layout, dareRoute] = await Promise.all([
     readFile(new URL("app/page.tsx", root), "utf8"),
     readFile(new URL("app/layout.tsx", root), "utf8"),
+    readFile(new URL("app/api/dares/route.ts", root), "utf8"),
   ]);
 
   assert.match(layout, /NIM Dare/);
@@ -18,6 +19,10 @@ test("ships NIM Dare product metadata without starter preview markers", async ()
   assert.doesNotMatch(page, /dareae|darea|Ã|â€¦|â€™|âœ/i);
   assert.doesNotMatch(page, /SkeletonPreview|codex-preview|Your site is taking shape/);
   assert.doesNotMatch(layout, /Starter Project|codex-preview/);
+  assert.doesNotMatch(
+    dareRoute,
+    /Make me laugh in one sentence|Name this song from three clues|20 push-ups in 30 seconds/,
+  );
 });
 
 test("keeps removed starter preview assets out of the finished product", async () => {
