@@ -588,8 +588,8 @@ export default function Home() {
         </div>
         <div className="hero-sticker">
           <span>WIN</span>
-          <strong>5</strong>
-          <span>NIM</span>
+          <strong>NIM</strong>
+          <span>PER DARE</span>
         </div>
         <div className="loop-arrow" aria-hidden="true">↪</div>
       </section>
@@ -621,7 +621,9 @@ export default function Home() {
                 key={dare.id}
               >
                 <div className="card-top">
-                  <span className="emoji-badge">{dare.emoji}</span>
+                  <span className="emoji-badge" aria-hidden="true">
+                    <span>{dare.emoji}</span>
+                  </span>
                   <span className="reward-pill">{dare.reward} NIM</span>
                 </div>
                 <h3>{dare.title}</h3>

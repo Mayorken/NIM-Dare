@@ -211,6 +211,7 @@ export function ensureDatabase() {
         CREATE INDEX IF NOT EXISTS challenges_status_idx ON challenges (status)
       `),
     ]);
+
     // Starter dares were useful during development but must never appear in
     // the submitted product. Clean up their dependent rows before removing the
     // exact, reserved seed IDs from existing databases.
