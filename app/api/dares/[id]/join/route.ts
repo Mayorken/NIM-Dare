@@ -8,7 +8,7 @@ import {
   readParticipantId,
 } from "../../../../../lib/request-identity.ts";
 import { enforceRateLimit } from "../../../../../lib/rate-limit.ts";
-import { isSameOrigin } from "../../../../../lib/session.ts";
+import { isSameOrigin, readSession } from "../../../../../lib/session.ts";
 
 function getParticipant(request: Request) {
   const existing = readParticipantId(request);
@@ -25,6 +25,13 @@ export async function POST(
     }
 
     await ensureDatabase();
+    if (!(await readSession(request))) {
+      return Response.json(
+        { error: "Connect Nimiq Pay before joining a dare." },
+        { status: 401 },
+      );
+    }
+
     const { id: challengeId } = await params;
     const payload = await request.json().catch(() => ({})) as { referrerCode?: string };
     const referrerCode = payload.referrerCode?.trim().slice(0, 64) || null;
