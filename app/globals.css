@@ -253,50 +253,47 @@ h1 {
 .dare-card.mint { background: var(--mint); transform: rotate(-.2deg); }
 .dare-card.orange { background: #ff9a70; }
 .card-top { align-items: center; display: flex; justify-content: space-between; }
-.emoji-badge {
-  background: var(--paper);
+.dare-stamp {
+  background: var(--ink);
   border: 3px solid var(--ink);
-  box-shadow: 4px 4px 0 var(--ink);
-  display: grid;
-  font-size: 31px;
-  height: 62px;
-  isolation: isolate;
-  place-items: center;
+  box-shadow: 4px 4px 0 var(--paper);
+  color: var(--paper);
+  display: flex;
+  flex-direction: column;
+  height: 64px;
+  justify-content: center;
+  line-height: .8;
+  overflow: hidden;
+  padding: 8px 9px;
   position: relative;
-  transform: rotate(-7deg);
-  width: 62px;
+  transform: rotate(-4deg);
+  width: 72px;
 }
-.emoji-badge::before {
+.dare-stamp::after {
   background: var(--orange);
-  border: 2px solid var(--ink);
+  bottom: 0;
   content: "";
-  height: 13px;
+  height: 6px;
+  left: 0;
   position: absolute;
-  right: -8px;
-  top: -8px;
-  transform: rotate(18deg);
-  width: 13px;
-  z-index: -1;
+  width: 100%;
 }
-.emoji-badge::after {
-  color: var(--ink);
-  content: "✦";
-  font-size: 14px;
+.dare-stamp span {
+  color: var(--orange);
+  font-size: 8px;
   font-weight: 1000;
-  left: -10px;
+  letter-spacing: 2.1px;
   line-height: 1;
-  position: absolute;
-  top: -10px;
-  transform: rotate(7deg);
+  margin-bottom: 3px;
 }
-.emoji-badge > span {
-  filter: saturate(1.2) contrast(1.05);
-  line-height: 1;
-  transform: rotate(7deg) scale(1.08);
+.dare-stamp strong {
+  font-size: 31px;
+  font-weight: 1000;
+  letter-spacing: -.08em;
 }
-.dare-card.lilac .emoji-badge::before { background: var(--yellow); }
-.dare-card.mint .emoji-badge::before { background: var(--lilac); }
-.dare-card.orange .emoji-badge::before { background: var(--mint); }
+.dare-card.lilac .dare-stamp::after { background: var(--yellow); }
+.dare-card.mint .dare-stamp::after { background: var(--lilac); }
+.dare-card.orange .dare-stamp::after { background: var(--mint); }
 .reward-pill { background: var(--ink); border-radius: 999px; color: var(--paper); font-size: 13px; font-weight: 900; padding: 9px 13px; }
 .dare-card h3 { font-size: clamp(25px, 2.5vw, 36px); letter-spacing: -.04em; line-height: 1; margin: 28px 0 16px; max-width: 340px; }
 .card-meta { display: flex; font-size: 12px; font-weight: 700; gap: 8px; margin-bottom: 24px; }
