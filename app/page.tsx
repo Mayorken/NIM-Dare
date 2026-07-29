@@ -663,7 +663,7 @@ export default function Home() {
         )}
 
         <div className="dare-grid">
-          {visibleDares.map((dare) => {
+          {visibleDares.map((dare, index) => {
             const isJoined = dare.joined;
             return (
               <article
@@ -672,8 +672,9 @@ export default function Home() {
                 key={dare.id}
               >
                 <div className="card-top">
-                  <span className="emoji-badge" aria-hidden="true">
-                    <span>{dare.emoji}</span>
+                  <span className="dare-stamp" aria-hidden="true">
+                    <span>DARE</span>
+                    <strong>{String(index + 1).padStart(2, "0")}</strong>
                   </span>
                   <span className="reward-pill">{dare.reward} NIM</span>
                 </div>
