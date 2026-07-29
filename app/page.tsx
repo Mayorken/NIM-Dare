@@ -621,7 +621,9 @@ export default function Home() {
                 key={dare.id}
               >
                 <div className="card-top">
-                  <span className="emoji-badge">{dare.emoji}</span>
+                  <span className="emoji-badge" aria-hidden="true">
+                    <span>{dare.emoji}</span>
+                  </span>
                   <span className="reward-pill">{dare.reward} NIM</span>
                 </div>
                 <h3>{dare.title}</h3>
