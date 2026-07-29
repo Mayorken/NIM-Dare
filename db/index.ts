@@ -211,6 +211,15 @@ export function ensureDatabase() {
         CREATE INDEX IF NOT EXISTS challenges_status_idx ON challenges (status)
       `),
     ]);
+    // Starter dares were useful during development but must never appear in
+    // the submitted product. Clean up their dependent rows before removing the
+    // exact, reserved seed IDs from existing databases.
+    const starterIds = "('seed-laugh', 'seed-song', 'seed-pushups')";
+    await env.DB.batch([
+      env.DB.prepare(`DELETE FROM submissions WHERE challenge_id IN ${starterIds}`),
+      env.DB.prepare(`DELETE FROM participants WHERE challenge_id IN ${starterIds}`),
+      env.DB.prepare(`DELETE FROM challenges WHERE id IN ${starterIds}`),
+    ]);
   })();
 
   return initialization;
