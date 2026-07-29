@@ -27,6 +27,15 @@ type Dare = {
   joined: boolean;
 };
 
+type ReviewSubmission = {
+  id: string;
+  caption: string | null;
+  mediaUrl: string | null;
+  mediaType: string | null;
+  authorAddress: string | null;
+  createdAt: string;
+};
+
 const REPORT_REASONS: Array<{ value: string; label: string }> = [
   { value: "dangerous", label: "Dangerous or harmful" },
   { value: "sexual", label: "Sexual content" },
@@ -107,6 +116,9 @@ export default function Home() {
   const [proofCaption, setProofCaption] = useState("");
   const [proofFile, setProofFile] = useState<File | null>(null);
   const [proofStatus, setProofStatus] = useState<"idle" | "sending" | "sent">("idle");
+  const [reviewTarget, setReviewTarget] = useState<Dare | null>(null);
+  const [reviewSubmissions, setReviewSubmissions] = useState<ReviewSubmission[]>([]);
+  const [reviewStatus, setReviewStatus] = useState<"loading" | "ready" | "error">("ready");
   const providerRef = useRef<NimiqProvider | null>(null);
 
   const isInsideNimiqPay = typeof window !== "undefined" && Boolean(window.nimiq);
@@ -192,7 +204,7 @@ export default function Home() {
     if (!window.nimiq) {
       setWallet((current) => ({ ...current, status: "unavailable" }));
       setShowWallet(true);
-      return;
+      return false;
     }
 
     setWallet((current) => ({ ...current, status: "connecting" }));
@@ -228,9 +240,11 @@ export default function Home() {
       // Ownership flags are computed per-session, so refresh the feed.
       await refreshDares();
       notify("Nimiq Pay connected.");
+      return true;
     } catch (error) {
       setWallet((current) => ({ ...current, status: "error" }));
       notify(messageFromError(error));
+      return false;
     }
   }
 
@@ -345,7 +359,7 @@ export default function Home() {
     setShowCreate(true);
   }
 
-  function beginPayout(dare: Dare) {
+  function beginPayout(dare: Dare, submission?: ReviewSubmission) {
     if (wallet.status !== "connected" || !dare.isCreator) {
       void connectWallet();
       notify("Connect the creator wallet to approve this prize.");
@@ -353,11 +367,38 @@ export default function Home() {
     }
 
     setSelectedPayoutDare(dare);
-    setPayoutRecipient("");
-    setWinnerName("");
+    setPayoutRecipient(submission?.authorAddress ?? "");
+    setWinnerName(submission ? `Entry ${submission.id.slice(0, 6)}` : "");
     setTransactionHash("");
     setPaymentStatus("idle");
+    setReviewTarget(null);
     setShowWallet(true);
+  }
+
+  async function openReview(dare: Dare) {
+    if (wallet.status !== "connected" || !dare.isCreator) {
+      const connected = await connectWallet();
+      if (!connected) return;
+      await refreshDares();
+    }
+
+    setReviewTarget(dare);
+    setReviewSubmissions([]);
+    setReviewStatus("loading");
+
+    try {
+      const response = await fetch(`/api/dares/${encodeURIComponent(dare.id)}/submissions`);
+      const payload = await response.json() as {
+        submissions?: ReviewSubmission[];
+        error?: string;
+      };
+      if (!response.ok) throw new Error(payload.error || "Unable to load submissions.");
+      setReviewSubmissions(payload.submissions ?? []);
+      setReviewStatus("ready");
+    } catch (error) {
+      setReviewStatus("error");
+      notify(messageFromError(error));
+    }
   }
 
   function closeWallet() {
@@ -449,6 +490,11 @@ export default function Home() {
     }
 
     try {
+      if (wallet.status !== "connected") {
+        const connected = await connectWallet();
+        if (!connected) return;
+      }
+
       const response = await fetch(`/api/dares/${encodeURIComponent(dare.id)}/join`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -478,6 +524,11 @@ export default function Home() {
   async function submitProof(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!proofTarget || (!proofCaption.trim() && !proofFile)) return;
+
+    if (wallet.status !== "connected") {
+      const connected = await connectWallet();
+      if (!connected) return;
+    }
 
     setProofStatus("sending");
     try {
@@ -658,8 +709,8 @@ export default function Home() {
                   </div>
                 ) : dare.isCreator ? (
                   <div className="creator-actions">
-                    <button className="join-button creator-action" onClick={() => beginPayout(dare)}>
-                      APPROVE &amp; PAY WINNER →
+                    <button className="join-button creator-action" onClick={() => void openReview(dare)}>
+                      REVIEW SUBMISSIONS →
                     </button>
                     <button className="text-button" onClick={() => void cancelDare(dare)}>
                       Cancel dare
@@ -893,6 +944,85 @@ export default function Home() {
                 <a href="/rules">community rules</a>.
               </p>
             </form>
+          </section>
+        </div>
+      )}
+
+      {reviewTarget && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={() => setReviewTarget(null)}>
+          <section
+            className="modal-card review-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="review-title"
+            onMouseDown={(event) => event.stopPropagation()}
+          >
+            <button className="close-button" onClick={() => setReviewTarget(null)} aria-label="Close">×</button>
+            <p className="kicker">CREATOR REVIEW</p>
+            <h2 id="review-title">Choose the winner</h2>
+            <p className="report-target">&ldquo;{reviewTarget.title}&rdquo;</p>
+
+            {reviewStatus === "loading" && (
+              <div className="review-state">Loading submissions…</div>
+            )}
+            {reviewStatus === "error" && (
+              <div className="review-state error">
+                Submissions could not be loaded. Close this window and try again.
+              </div>
+            )}
+            {reviewStatus === "ready" && reviewSubmissions.length === 0 && (
+              <div className="review-empty">
+                <strong>No approved submissions yet</strong>
+                <span>Share the dare again, or check back after submitted media is reviewed.</span>
+              </div>
+            )}
+            {reviewStatus === "ready" && reviewSubmissions.length > 0 && (
+              <div className="submission-list">
+                {reviewSubmissions.map((submission, index) => (
+                  <article className="submission-card" key={submission.id}>
+                    <div className="submission-number">ENTRY {String(index + 1).padStart(2, "0")}</div>
+                    {submission.mediaUrl && submission.mediaType?.startsWith("image/") && (
+                      // Proof media is served through an application route; a direct
+                      // request avoids proxying user uploads through image optimization.
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        className="submission-media"
+                        src={submission.mediaUrl}
+                        alt={`Proof submitted for ${reviewTarget.title}`}
+                      />
+                    )}
+                    {submission.mediaUrl && submission.mediaType === "video/mp4" && (
+                      <video className="submission-media" src={submission.mediaUrl} controls preload="metadata">
+                        Your browser does not support this proof video.
+                      </video>
+                    )}
+                    <p className="submission-caption">
+                      {submission.caption || "Media proof submitted without a caption."}
+                    </p>
+                    <div className="submission-meta">
+                      <span>{new Date(submission.createdAt).toLocaleDateString()}</span>
+                      <span>
+                        {submission.authorAddress
+                          ? formatAddress(submission.authorAddress)
+                          : "Wallet not verified"}
+                      </span>
+                    </div>
+                    <button
+                      className="select-winner"
+                      type="button"
+                      disabled={!submission.authorAddress}
+                      onClick={() => beginPayout(reviewTarget, submission)}
+                    >
+                      {submission.authorAddress ? "SELECT WINNER →" : "NO PAYOUT ADDRESS"}
+                    </button>
+                  </article>
+                ))}
+              </div>
+            )}
+            <p className="approval-note">
+              Selecting an entry does not send funds. You will review the winner’s
+              address and exact {reviewTarget.reward} NIM prize in Nimiq Pay before approving.
+            </p>
           </section>
         </div>
       )}

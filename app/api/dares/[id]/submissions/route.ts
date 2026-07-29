@@ -20,6 +20,30 @@ export async function GET(
   try {
     await ensureDatabase();
     const { id } = await params;
+    const sessionAddress = await readSession(request);
+
+    if (!sessionAddress) {
+      return Response.json(
+        { error: "Connect the creator wallet to review submissions." },
+        { status: 401 },
+      );
+    }
+
+    const [challenge] = await getDb()
+      .select({ creatorAddress: challenges.creatorAddress })
+      .from(challenges)
+      .where(eq(challenges.id, id))
+      .limit(1);
+
+    if (!challenge) {
+      return Response.json({ error: "Dare not found." }, { status: 404 });
+    }
+    if (challenge.creatorAddress !== sessionAddress) {
+      return Response.json(
+        { error: "Only the dare creator can review submissions." },
+        { status: 403 },
+      );
+    }
 
     const rows = await getDb()
       .select({
@@ -27,6 +51,7 @@ export async function GET(
         caption: submissions.caption,
         mediaKey: submissions.mediaKey,
         mediaType: submissions.mediaType,
+        authorAddress: submissions.authorAddress,
         createdAt: submissions.createdAt,
       })
       .from(submissions)
@@ -46,6 +71,7 @@ export async function GET(
         caption: row.caption,
         mediaUrl: row.mediaKey ? `/api/media/${encodeURIComponent(row.id)}` : null,
         mediaType: row.mediaType,
+        authorAddress: row.authorAddress,
         createdAt: row.createdAt.toISOString(),
       })),
     });
@@ -76,6 +102,14 @@ export async function POST(
 
     await ensureDatabase();
     const { id } = await params;
+    const sessionAddress = await readSession(request);
+
+    if (!sessionAddress) {
+      return Response.json(
+        { error: "Connect Nimiq Pay before submitting proof." },
+        { status: 401 },
+      );
+    }
 
     const { participantId, ipHash } = await identify(request);
     const limited = await enforceRateLimit("submitProof", [participantId, ipHash]);
@@ -204,7 +238,7 @@ export async function POST(
         id: crypto.randomUUID(),
         challengeId: id,
         participantId,
-        authorAddress: await readSession(request),
+        authorAddress: sessionAddress,
         caption: caption || null,
         mediaKey: storedKey,
         mediaType: storedType,
