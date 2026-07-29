@@ -588,8 +588,8 @@ export default function Home() {
         </div>
         <div className="hero-sticker">
           <span>WIN</span>
-          <strong>5</strong>
-          <span>NIM</span>
+          <strong>NIM</strong>
+          <span>PER DARE</span>
         </div>
         <div className="loop-arrow" aria-hidden="true">↪</div>
       </section>
