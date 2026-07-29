@@ -491,13 +491,26 @@ h1 {
   .brand { font-size: 17px; }
   .brand-bolt { font-size: 20px; height: 32px; width: 32px; }
   .wallet-button { box-shadow: 2px 2px 0 var(--ink); font-size: 11px; padding: 9px 11px; }
-  .hero { min-height: 610px; padding: 56px 20px 45px; }
+  .hero { min-height: auto; padding: 56px 20px 42px; }
   .eyebrow { margin-bottom: 14px; }
   h1 { font-size: clamp(50px, 16vw, 76px); line-height: .84; }
   .hero-copy { font-size: 16px; margin-top: 30px; max-width: 94%; }
   .primary-cta { font-size: 12px; padding: 14px 16px; }
-  .mini-proof { margin-top: 34px; }
-  .hero-sticker { bottom: 58px; height: 116px; right: 18px; top: auto; width: 116px; }
+  .mini-proof {
+    align-items: center;
+    margin-top: 34px;
+    max-width: 100%;
+  }
+  .mini-proof p { flex: 1; min-width: 0; }
+  .hero-sticker {
+    bottom: auto;
+    height: 116px;
+    margin: 30px 6px 4px auto;
+    position: relative;
+    right: auto;
+    top: auto;
+    width: 116px;
+  }
   .hero-sticker strong { font-size: 48px; }
   .hero-sticker span { font-size: 10px; }
   .feed { padding: 52px 18px 62px; }
