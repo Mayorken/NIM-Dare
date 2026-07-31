@@ -28,6 +28,9 @@ function serializeDare(row: {
   cancelReason: string | null;
   players: number;
   referrals: number;
+  submissionCount: number;
+  creatorDares: number;
+  creatorPaid: number;
 }, joined: boolean, viewerAddress: string | null) {
   const isCreator = Boolean(
     row.creatorAddress && viewerAddress && row.creatorAddress === viewerAddress,
@@ -40,6 +43,12 @@ function serializeDare(row: {
     reward: row.rewardLuna / 100_000,
     players: row.players,
     referrals: row.referrals,
+    submissionCount: row.submissionCount,
+    creatorStats: {
+      dares: row.creatorDares,
+      paid: row.creatorPaid,
+      payoutRate: row.creatorDares ? Math.round((row.creatorPaid / row.creatorDares) * 100) : 0,
+    },
     deadlineAt: row.deadlineAt.toISOString(),
     createdAt: row.createdAt.toISOString(),
     accent: row.accent,
@@ -84,6 +93,9 @@ export async function GET(request: Request) {
         cancelReason: challenges.cancelReason,
         players: count(participants.id),
         referrals: sql<number>`count(${participants.referrerCode})`,
+        submissionCount: sql<number>`(SELECT COUNT(*) FROM submissions WHERE submissions.challenge_id = ${challenges.id})`,
+        creatorDares: sql<number>`CASE WHEN ${challenges.creatorAddress} IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM challenges creator_dares WHERE creator_dares.creator_address = ${challenges.creatorAddress}) END`,
+        creatorPaid: sql<number>`CASE WHEN ${challenges.creatorAddress} IS NULL THEN 0 ELSE (SELECT COUNT(*) FROM challenges creator_paid WHERE creator_paid.creator_address = ${challenges.creatorAddress} AND creator_paid.status = 'paid') END`,
       })
       .from(challenges)
       // Hidden and removed dares never reach the public feed.
@@ -143,10 +155,12 @@ export async function POST(request: Request) {
     const payload = (await request.json().catch(() => ({}))) as {
       title?: string;
       reward?: number;
+      durationHours?: number;
     };
 
     const title = payload.title?.trim() ?? "";
     const reward = Number(payload.reward);
+    const durationHours = Number(payload.durationHours);
 
     const screened = screenChallengeTitle(title);
     if (screened.verdict === "block") {
@@ -159,6 +173,13 @@ export async function POST(request: Request) {
     if (!Number.isFinite(reward) || reward < 1 || reward > 100_000) {
       return Response.json(
         { error: "Reward must be between 1 and 100,000 NIM." },
+        { status: 400 },
+      );
+    }
+
+    if (![1, 24, 72, 168].includes(durationHours)) {
+      return Response.json(
+        { error: "Choose a deadline of 1 hour, 24 hours, 3 days, or 7 days." },
         { status: 400 },
       );
     }
@@ -178,7 +199,7 @@ export async function POST(request: Request) {
         // outright would punish the false positives this tier exists to catch.
         moderationStatus: screened.verdict === "review" ? "flagged" : "active",
         moderationNote: screened.reasons.join(",") || null,
-        deadlineAt: new Date(now.getTime() + 24 * 60 * 60 * 1000),
+        deadlineAt: new Date(now.getTime() + durationHours * 60 * 60 * 1000),
         createdAt: now,
       })
       .returning();
@@ -186,7 +207,7 @@ export async function POST(request: Request) {
     return Response.json(
       {
         dare: serializeDare(
-          { ...row, players: 0, referrals: 0 },
+          { ...row, players: 0, referrals: 0, submissionCount: 0, creatorDares: 1, creatorPaid: 0 },
           false,
           creatorAddress,
         ),

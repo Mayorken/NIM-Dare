@@ -11,6 +11,8 @@ type Dare = {
   reward: number;
   players: number;
   referrals: number;
+  submissionCount: number;
+  creatorStats: { dares: number; paid: number; payoutRate: number };
   deadlineAt: string;
   createdAt: string;
   accent: string;
@@ -95,6 +97,7 @@ export default function Home() {
   const [toast, setToast] = useState("");
   const [title, setTitle] = useState("");
   const [reward, setReward] = useState("5");
+  const [durationHours, setDurationHours] = useState("24");
   const [dares, setDares] = useState<Dare[]>([]);
   const [daresStatus, setDaresStatus] = useState<"loading" | "ready" | "error">("loading");
   const [creating, setCreating] = useState(false);
@@ -186,7 +189,7 @@ export default function Home() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         // Ownership comes from the session cookie, not from the body.
-        body: JSON.stringify({ title: title.trim(), reward: amount }),
+        body: JSON.stringify({ title: title.trim(), reward: amount, durationHours: Number(durationHours) }),
       });
       const payload = await response.json() as { dare?: Dare; error?: string };
       if (!response.ok || !payload.dare) {
@@ -196,6 +199,7 @@ export default function Home() {
       setDares((current) => [payload.dare as Dare, ...current]);
       setTitle("");
       setReward("5");
+      setDurationHours("24");
       setShowCreate(false);
       setView("created");
       notify("Dare saved — it will still be here when you return.");
@@ -631,6 +635,30 @@ export default function Home() {
     window.open(target, "_blank", "noopener,noreferrer");
   }
 
+  async function shareWinner(dare: Dare) {
+    const url = shareUrl(dare);
+    const winner = dare.winnerName || formatAddress(dare.winnerAddress || "Winner");
+    const text = `${winner} won ${dare.reward} NIM on NIM Dare: ${dare.title}`;
+    try {
+      if (navigator.share) await navigator.share({ title: "NIM Dare winner", text, url });
+      else {
+        await navigator.clipboard.writeText(`${text} ${url}`);
+        notify("Winner post copied!");
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      notify("Could not share the winner yet.");
+    }
+  }
+
+  function lifecycleLabel(dare: Dare) {
+    if (dare.status === "paid") return "PAID";
+    if (dare.status === "cancelled") return "CANCELLED";
+    if (dare.status === "expired") return "ENDED";
+    if (dare.submissionCount > 0) return "ENTRIES READY";
+    return "OPEN";
+  }
+
   return (
     <main>
       <header className="topbar">
@@ -647,6 +675,13 @@ export default function Home() {
               : "Connect wallet"}
         </button>
       </header>
+
+      {!isInsideNimiqPay && (
+        <aside className="pay-guidance">
+          <span><strong>Browsing on the web.</strong> Open Nimiq Pay to join, create, submit proof, and win.</span>
+          <button onClick={openInNimiqPay}>OPEN NIMIQ PAY ↗</button>
+        </aside>
+      )}
 
       <section className="hero">
         <div className="eyebrow"><span>●</span> LIVE CHALLENGES</div>
@@ -747,7 +782,10 @@ export default function Home() {
                     <span>DARE</span>
                     <strong>{String(index + 1).padStart(2, "0")}</strong>
                   </span>
-                  <span className="reward-pill">{dare.reward} NIM</span>
+                  <div className="card-badges">
+                    <span className={`lifecycle ${dare.status}`}>{lifecycleLabel(dare)}</span>
+                    <span className="reward-pill">{dare.reward} NIM</span>
+                  </div>
                 </div>
                 <h3>{dare.title}</h3>
                 <div className="card-meta">
@@ -764,11 +802,22 @@ export default function Home() {
                     <button onClick={() => void remixDare(dare)} aria-label={`Remix ${dare.title}`}>REMIX +</button>
                   </div>
                 </div>
+                <div className="creator-trust" aria-label="Creator reputation">
+                  <span>{dare.creatorStats.dares} dares</span>
+                  <span>{dare.creatorStats.paid} paid</span>
+                  <strong>{dare.creatorStats.payoutRate}% payout rate</strong>
+                </div>
 
                 {dare.status === "paid" ? (
                   <div className="paid-state">
-                    <strong>PRIZE PAID ✓</strong>
-                    <span>{dare.winnerName || formatAddress(dare.winnerAddress || "")}</span>
+                    <div className="paid-details">
+                      <strong>PRIZE PAID ✓</strong>
+                      <span>{dare.winnerName || formatAddress(dare.winnerAddress || "")}</span>
+                    </div>
+                    <div className="winner-actions">
+                      {dare.payoutTxHash && <a href={`https://nimiq.watch/#${encodeURIComponent(dare.payoutTxHash)}`} target="_blank" rel="noreferrer">VERIFY TX ↗</a>}
+                      <button onClick={() => void shareWinner(dare)}>SHARE WIN ↗</button>
+                    </div>
                   </div>
                 ) : dare.status === "cancelled" ? (
                   <div className="closed-state">
@@ -783,7 +832,7 @@ export default function Home() {
                 ) : dare.isCreator ? (
                   <div className="creator-actions">
                     <button className="join-button creator-action" onClick={() => void openReview(dare)}>
-                      REVIEW SUBMISSIONS →
+                      {dare.submissionCount > 0 ? `REVIEW ${dare.submissionCount} ${dare.submissionCount === 1 ? "ENTRY" : "ENTRIES"} →` : "NO ENTRIES YET"}
                     </button>
                     <button className="text-button" onClick={() => void cancelDare(dare)}>
                       Cancel dare
@@ -851,6 +900,15 @@ export default function Home() {
                   <button type="button" key={amount} onClick={() => setReward(String(amount))}>{amount}</button>
                 ))}
               </div>
+              <label>
+                Deadline
+                <select className="deadline-select" value={durationHours} onChange={(event) => setDurationHours(event.target.value)}>
+                  <option value="1">1 hour</option>
+                  <option value="24">24 hours</option>
+                  <option value="72">3 days</option>
+                  <option value="168">7 days</option>
+                </select>
+              </label>
               <button className="primary-cta form-submit" type="submit" disabled={creating}>
                 {creating ? "SAVING DARE…" : "CREATE DARE"} <span>↗</span>
               </button>

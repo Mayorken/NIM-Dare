@@ -17,7 +17,10 @@ test("ships NIM Dare product metadata without starter preview markers", async ()
   assert.match(layout, /Challenge friends\. Win NIM\./);
   assert.match(page, /START A DARE/);
   assert.match(page, /SUBMIT PROOF/);
-  assert.match(page, /REVIEW SUBMISSIONS/);
+  assert.match(page, /NO ENTRIES YET/);
+  assert.match(page, /VERIFY TX/);
+  assert.match(page, /SHARE WIN/);
+  assert.match(page, /Deadline/);
   assert.match(page, /SELECT WINNER/);
   assert.match(page, /className="dare-stamp"/);
   assert.doesNotMatch(page, /\{dare\.emoji\}/);
