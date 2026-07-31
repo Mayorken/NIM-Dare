@@ -89,7 +89,7 @@ function timeRemaining(deadlineAt: string) {
 
 export default function Home() {
   const [view, setView] = useState<"discover" | "created">("discover");
-  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "paid">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "paid">("open");
   const [showCreate, setShowCreate] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [toast, setToast] = useState("");
@@ -362,6 +362,31 @@ export default function Home() {
       notify("Connect Nimiq Pay first so you can approve the winner’s prize.");
       return;
     }
+    setShowCreate(true);
+  }
+
+  async function remixDare(dare: Dare) {
+    if (wallet.status !== "connected") {
+      const connected = await connectWallet();
+      if (!connected) return;
+    }
+
+    setTitle(dare.title);
+    setReward(String(dare.reward));
+    setShowWallet(false);
+    setShowCreate(true);
+    notify("Remix ready. Make it yours.");
+  }
+
+  async function startFromIdea(idea: string, ideaReward: number) {
+    if (wallet.status !== "connected") {
+      const connected = await connectWallet();
+      if (!connected) return;
+    }
+
+    setTitle(idea);
+    setReward(String(ideaReward));
+    setShowWallet(false);
     setShowCreate(true);
   }
 
@@ -681,8 +706,30 @@ export default function Home() {
           </div>
         )}
         {daresStatus === "ready" && visibleDares.length === 0 && (
-          <div className="feed-state">
-            {view === "created" ? "Connect Nimiq Pay, then create your first dare." : "No dares yet. Start the chain."}
+          <div className="feed-state empty-feed">
+            {view === "created" ? (
+              <>
+                <strong>Your next dare starts here.</strong>
+                <span>Connect Nimiq Pay and publish a challenge in under a minute.</span>
+                <button onClick={openCreateDare}>CREATE A DARE ↗</button>
+              </>
+            ) : statusFilter === "open" ? (
+              <>
+                <strong>Be the first to start today’s challenge.</strong>
+                <span>Pick an idea, set the reward, and make it yours.</span>
+                <div className="idea-list">
+                  <button onClick={() => void startFromIdea("Make the funniest Nimiq meme", 5)}>NIMIQ MEME</button>
+                  <button onClick={() => void startFromIdea("Show your best 10-second dance", 5)}>DANCE MOVE</button>
+                  <button onClick={() => void startFromIdea("Build something clever in one hour", 10)}>BUILD SPRINT</button>
+                </div>
+                <button className="view-all-button" onClick={() => setStatusFilter("all")}>VIEW PAST DARES →</button>
+              </>
+            ) : (
+              <>
+                <strong>No dares match this filter yet.</strong>
+                <button onClick={() => setStatusFilter("all")}>VIEW ALL DARES →</button>
+              </>
+            )}
           </div>
         )}
 
@@ -714,6 +761,7 @@ export default function Home() {
                     <button onClick={() => shareTo(dare, "x")} aria-label={`Share ${dare.title} on X`}>𝕏</button>
                     <button onClick={() => shareTo(dare, "whatsapp")} aria-label={`Share ${dare.title} on WhatsApp`}>WA</button>
                     <button onClick={() => void shareDare(dare)} aria-label={`Share ${dare.title}`}>SHARE ↗</button>
+                    <button onClick={() => void remixDare(dare)} aria-label={`Remix ${dare.title}`}>REMIX +</button>
                   </div>
                 </div>
 

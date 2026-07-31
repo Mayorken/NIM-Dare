@@ -287,6 +287,29 @@ h1 {
   min-height: 38px;
   padding: 8px 12px;
 }
+.empty-feed {
+  align-items: center;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 28px 20px;
+}
+.empty-feed strong { font-size: 20px; }
+.empty-feed > span { color: #555149; font-size: 13px; font-weight: 650; }
+.empty-feed > button,
+.idea-list button {
+  background: var(--orange);
+  border: 1.5px solid var(--ink);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 950;
+  min-height: 42px;
+  padding: 9px 13px;
+}
+.idea-list { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 6px; }
+.idea-list button:nth-child(2) { background: var(--yellow); }
+.idea-list button:nth-child(3) { background: var(--mint); }
+.empty-feed .view-all-button { background: transparent; border: 0; min-height: 36px; text-decoration: underline; }
 
 .dare-card {
   background: var(--yellow);
@@ -585,7 +608,11 @@ h1 {
   .viral-row { align-items: flex-start; flex-direction: column; gap: 9px; }
   .share-actions { width: 100%; }
   .share-actions button { min-height: 36px; }
-  .share-actions button:last-child { flex: 1; }
+  .share-actions button:nth-child(3) { flex: 1; }
+  .empty-feed { padding: 24px 15px; }
+  .empty-feed strong { font-size: 18px; }
+  .idea-list { width: 100%; }
+  .idea-list button { flex: 1 1 100px; }
   .chain-strip { justify-content: flex-start; }
   .mobile-nav {
     align-items: center;
