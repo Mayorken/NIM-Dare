@@ -1,152 +1,110 @@
 # NIM Dare
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+> Dare your friends. Reward the winner. Keep the chain going.
 
-NIM Dare is a production-ready social challenge Mini App for Nimiq Pay.
-Creators publish a dare and pledge a NIM reward, participants join and submit
-proof, and the creator manually approves the winner's non-custodial payout.
+[![Live app](https://img.shields.io/badge/Live-NIM_Dare-ff5c35)](https://nim-dare.kennethumoekpe.chatgpt.site/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-f8dc43.svg)](LICENSE)
 
-## Prerequisites
+NIM Dare is a social challenge Mini App built for Nimiq Pay. A creator posts a
+dare and pledges a NIM reward, friends join and submit proof, and the creator
+chooses a winner and approves the payment directly in Nimiq Pay.
 
-- Node.js `>=22.13.0`
+NIM Dare never holds user funds or private keys.
 
-## Project owner
+## Try it
 
-[Kenneth Umoekpe (@Mayorken)](https://github.com/Mayorken) created and maintains NIM Dare. See [CONTRIBUTORS.md](./CONTRIBUTORS.md) for project attribution.
+- **Live Mini App:** https://nim-dare.kennethumoekpe.chatgpt.site/
+- Open the link inside Nimiq Pay for wallet connection, joining, creating, and
+  payouts.
+- The public web version can be used to browse and share live dares.
 
-## Quick Start
+## How it works
+
+1. **Create** — connect Nimiq Pay, describe a dare, choose a NIM reward, and set
+   the challenge live.
+2. **Share** — send the unique dare link through X, WhatsApp, or the phone share
+   sheet. Referral joins are counted.
+3. **Prove** — participants join with their Nimiq account and submit a caption,
+   photo, or short video.
+4. **Review** — the creator reviews approved submissions and selects a winner.
+5. **Pay** — Nimiq Pay displays the recipient and exact reward before the
+   creator approves the non-custodial transfer.
+
+## Highlights
+
+- Native Nimiq Pay wallet connection through `@nimiq/mini-app-sdk`
+- Signed-message ownership sessions for creator-only actions
+- Direct, non-custodial NIM payouts with transaction references
+- Creator submission review and manual winner selection
+- Deep links, referral tracking, X/WhatsApp sharing, and native sharing
+- Mobile-first interface with bottom navigation and touch-sized actions
+- Persistent challenges in Cloudflare D1
+- Moderated proof uploads in Cloudflare R2
+- Text safety screening, reporting, rate limits, and a moderation queue
+- Public rules and transparent payment/dispute documentation
+
+## Tech stack
+
+- React 19 and TypeScript
+- Next-compatible routing through vinext
+- Nimiq Mini App SDK
+- Cloudflare Workers, D1, and R2
+- Drizzle ORM
+
+## Run locally
+
+Requires Node.js `>=22.13.0`.
 
 ```bash
+git clone https://github.com/Mayorken/NIM-Dare.git
+cd NIM-Dare
 npm install
 npm run dev
-npm run build
 ```
 
-The app runs on vinext with Cloudflare D1 for application data and R2 for
-moderated proof uploads.
+Useful checks:
 
-## Included Shape
-
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
-
-## Workspace Auth Headers
-
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
+```bash
+npm run lint
+npm test
 ```
 
-## Optional Dispatch-Owned ChatGPT Sign-In
+## Runtime configuration
 
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
+The hosted app declares its D1 database and R2 media bucket in
+`.openai/hosting.json`.
 
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
+| Variable | Purpose |
+| --- | --- |
+| `MODERATION_ADMIN_TOKEN` | Protects moderation review endpoints |
+| `MODERATION_SALT` | Keeps privacy-preserving reporter hashes stable |
 
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
+Without the R2 binding, media uploads are unavailable but text-only proof still
+works. Without the moderation token, queued media cannot be approved.
 
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
+## Trust and safety
 
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
+- Rewards are pledges until the creator approves a wallet payment; NIM Dare
+  does not escrow funds.
+- Only the authenticated creator can cancel a dare, review its entries, or
+  record its payout.
+- Uploaded media remains private until moderation approves it.
+- Repeated reports from one person cannot trigger automatic hiding.
+- Read the in-app [Community Rules](https://nim-dare.kennethumoekpe.chatgpt.site/rules)
+  and [Payments & Disputes](https://nim-dare.kennethumoekpe.chatgpt.site/payments)
+  pages before participating.
 
-## Moderation
+## Tests
 
-User-submitted text and media are screened before publication and can be
-reported by anyone. See `app/rules` and `app/payments` for the user-facing
-policies.
+The test suite covers rendered product content, Nimiq address and signature
+handling, transaction-data limits, and content-safety rules.
 
-### Required configuration
+## Creator
 
-| Variable | Required | Purpose |
-| --- | --- | --- |
-| `MODERATION_ADMIN_TOKEN` | **Yes, to review anything** | Bearer token for `/api/admin/moderation`. While unset the review queue returns 503 and *nothing can be approved or restored* — auto-hidden content simply stays hidden. |
-| `MODERATION_SALT` | Recommended | Salt for hashing IPs and addresses. If unset, a random salt is generated once and stored in `app_settings`; set it explicitly to keep hashes stable across databases. |
-
-Media uploads need the R2 binding declared in `.openai/hosting.json`
-(`"r2": "MEDIA"`). Without it, uploads return 503 and text-only entries still work.
-
-### How it behaves
-
-- **Screening** — `lib/content-rules.ts` blocks dangerous, sexual, abusive and
-  link-bearing text outright, and queues spam-like text as `flagged` (still
-  visible) rather than refusing it.
-- **Reporting** — `POST /api/reports`, no wallet required. One report per
-  person per item, enforced by a unique index.
-- **Auto-hide** — `AUTO_HIDE_THRESHOLD` (3) *distinct* reporters hides an item
-  pending review. One person reporting repeatedly cannot hide anything.
-- **Media** — held as `pending` and never served publicly until approved.
-  Uploads are sniffed by magic bytes; SVG is refused.
-- **Review** — `GET /api/admin/moderation` lists the queue;
-  `POST` applies `approve`, `restore` or `remove`. Every decision is written to
-  `moderation_actions`.
-
-### Wallet ownership
-
-Creating a dare, cancelling one, and recording a payout all require a session
-proved by signing a single-use nonce (`/api/auth/nonce` then
-`/api/auth/session`). Ownership is never read from the request body, and
-creator addresses are no longer exposed to other viewers.
-
-> **Not yet verified against a live wallet.** Signature checking accepts both
-> the documented Nimiq signed-message framing and a bare-message signature.
-> Confirm which one Nimiq Pay actually produces before launch — see
-> `lib/signature.ts`.
-
-## Useful Commands
-
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build NIM Dare and run the product, wallet-signature, and content-safety tests
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+Created and maintained by
+[Kenneth Umoekpe (@Mayorken)](https://github.com/Mayorken). See
+[CONTRIBUTORS.md](CONTRIBUTORS.md) for attribution.
 
 ## License
 
-NIM Dare is open source under the [MIT License](./LICENSE).
+Released under the [MIT License](LICENSE).

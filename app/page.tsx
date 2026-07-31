@@ -89,6 +89,7 @@ function timeRemaining(deadlineAt: string) {
 
 export default function Home() {
   const [view, setView] = useState<"discover" | "created">("discover");
+  const [statusFilter, setStatusFilter] = useState<"all" | "open" | "paid">("all");
   const [showCreate, setShowCreate] = useState(false);
   const [showWallet, setShowWallet] = useState(false);
   const [toast, setToast] = useState("");
@@ -125,8 +126,13 @@ export default function Home() {
   // `isCreator` is decided server-side from the session; other people's
   // addresses are no longer sent to the client to compare against.
   const visibleDares = useMemo(
-    () => (view === "created" ? dares.filter((dare) => dare.isCreator) : dares),
-    [dares, view],
+    () => {
+      const owned = view === "created" ? dares.filter((dare) => dare.isCreator) : dares;
+      if (statusFilter === "open") return owned.filter((dare) => dare.status === "open");
+      if (statusFilter === "paid") return owned.filter((dare) => dare.status === "paid");
+      return owned;
+    },
+    [dares, statusFilter, view],
   );
 
   useEffect(() => {
@@ -631,16 +637,18 @@ export default function Home() {
         <button className="primary-cta" onClick={openCreateDare}>
           START A DARE <span>↗</span>
         </button>
-        <div className="mini-proof">
-          <div className="avatar-stack" aria-hidden="true">
-            <span>😎</span><span>🤠</span><span>🤩</span>
+        <div className="hero-trust">
+          <div className="mini-proof">
+            <div className="avatar-stack" aria-hidden="true">
+              <span>😎</span><span>🤠</span><span>🤩</span>
+            </div>
+            <p><strong>Non-custodial rewards</strong><br />Creators approve every payout</p>
           </div>
-          <p><strong>Non-custodial rewards</strong><br />Creators approve every payout</p>
-        </div>
-        <div className="hero-sticker">
-          <span>WIN</span>
-          <strong>NIM</strong>
-          <span>PER DARE</span>
+          <div className="hero-sticker">
+            <span>WIN</span>
+            <strong>NIM</strong>
+            <span>PER DARE</span>
+          </div>
         </div>
         <div className="loop-arrow" aria-hidden="true">↪</div>
       </section>
@@ -651,11 +659,27 @@ export default function Home() {
             <p className="kicker">TRENDING NOW</p>
             <h2>Pick your dare</h2>
           </div>
-          <button className="filter-button" aria-label="Filter challenges">All dares <span>⌄</span></button>
+          <label className="filter-control">
+            <span className="sr-only">Filter challenges</span>
+            <select
+              aria-label="Filter challenges"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as "all" | "open" | "paid")}
+            >
+              <option value="all">All dares</option>
+              <option value="open">Open now</option>
+              <option value="paid">Paid winners</option>
+            </select>
+          </label>
         </div>
 
         {daresStatus === "loading" && <div className="feed-state">Loading live dares…</div>}
-        {daresStatus === "error" && <div className="feed-state error">Dares could not be loaded. Try refreshing.</div>}
+        {daresStatus === "error" && (
+          <div className="feed-state error">
+            <span>Dares could not be loaded.</span>
+            <button onClick={() => void refreshDares()}>TRY AGAIN</button>
+          </div>
+        )}
         {daresStatus === "ready" && visibleDares.length === 0 && (
           <div className="feed-state">
             {view === "created" ? "Connect Nimiq Pay, then create your first dare." : "No dares yet. Start the chain."}
